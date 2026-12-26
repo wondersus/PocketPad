@@ -235,13 +235,11 @@ class ControllerView @JvmOverloads constructor(
             }
         }
 
-        /** Where the finger landed, so a trigger can tell how far it has since slid. */
-        private var downY = 0f
         private var homeDownAt = 0L
 
         private val isTrigger = buttonIndex == HidConstants.BTN_L2 || buttonIndex == HidConstants.BTN_R2
         private val triggerLimit = if (isTrigger) TravelLimit() else null
-
+        private val stroke = if (isTrigger) TriggerStroke() else null
         private val triggerMotion = if (isTrigger) TriggerMotion() else null
         private val pullMode: Boolean
             get() = tuning.analogTriggers && skin != Skin.TOUCH
@@ -250,12 +248,16 @@ class ControllerView @JvmOverloads constructor(
         override val pressed: Boolean get() = super.pressed && (inBounds || isEditingLayout)
 
         override fun onDown(x: Float, y: Float) {
-            downY = y
             inBounds = true
-            if (isTrigger) setTrigger(if (pullMode) 0 else 255)
-            else touchState.setButton(buttonIndex, true)
+            val changed = if (stroke != null) {
+                val room = if (pullMode) height - safeBottom - y else y - safeTop
+                setTrigger(stroke.start(y, radius, resources.displayMetrics.density, room, pullMode))
+            } else {
+                touchState.setButton(buttonIndex, true)
+                true
+            }
             // Deliver the input before playing either local effect.
-            notifyChanged()
+            if (changed) notifyChanged()
             triggerLimit?.reset()
             if (slides) padFeedback(Cue.PAD_KEY)
             else pressFeedback(isShoulder && triggerLimit?.trigger(triggerLevel) == true)
@@ -265,24 +267,29 @@ class ControllerView @JvmOverloads constructor(
             }
         }
 
+        fun sampleTrigger(event: MotionEvent, sample: Int) {
+            if (pointerId < 0 || stroke == null) return
+            val index = event.findPointerIndex(pointerId)
+            if (index < 0) return
+            if (sample < 0) return moveTrigger(event.getY(index))
+            val y = event.getHistoricalY(index, sample)
+            val next = if (sample + 1 == event.historySize) event.getY(index)
+                else event.getHistoricalY(index, sample + 1)
+            if (stroke.turningPoint(y, next)) moveTrigger(y)
+        }
+
+        private fun moveTrigger(y: Float) {
+            if (stroke == null || skin == Skin.TOUCH) return
+            val value = stroke.move(y, tuning.triggerSensitivity, tuning.triggerDeadZone)
+            val wasPressed = touchState.isPressed(buttonIndex)
+            if (!setTrigger(value)) return
+            notifyChanged()
+            if (triggerLimit?.trigger(value) == true) queueCue(Cue.STOP)
+            else if (wasPressed != touchState.isPressed(buttonIndex)) queueCue(Cue.TICK, audible = false)
+        }
+
         override fun onMove(x: Float, y: Float) {
-            if (isTrigger) {
-                val available = (if (pullMode) height - downY else downY) - dp(4f)
-                val value = ControlGeometry.triggerValue(
-                    y - downY, radius, pullMode, tuning.triggerSensitivity,
-                    tuning.triggerDeadZone, available.coerceAtLeast(dp(12f))
-                )
-                val wasPressed = touchState.isPressed(buttonIndex)
-                if (setTrigger(value)) {
-                    notifyChanged()
-                    if (isShoulder && triggerLimit?.trigger(value) == true) queueCue(Cue.STOP)
-                    if (wasPressed != touchState.isPressed(buttonIndex)) {
-                        // Crossing the trigger's digital threshold is tactile only.
-                        queueCue(Cue.TICK, audible = false)
-                    }
-                }
-                return
-            }
+            if (isTrigger) return moveTrigger(y)
             // Captured buttons tolerate a little thumb drift.
             val inside = if (inBounds) hypot(x - cx, y - cy) <= radius * 1.45f else contains(x, y)
             if (inside == inBounds) return
@@ -303,8 +310,9 @@ class ControllerView @JvmOverloads constructor(
                 homeDownAt = 0L
                 removeCallbacks(longPressRunnable)
             }
-            touchState.setButton(buttonIndex, false)
-            setTrigger(0)
+            if (isTrigger) {
+                if (!setTrigger(0)) return
+            } else touchState.setButton(buttonIndex, false)
             notifyChanged()
         }
 
@@ -446,6 +454,7 @@ class ControllerView @JvmOverloads constructor(
 
         override fun onUp() {
             active = false
+            reading.resetAxes()
             knobX = 0f
             knobY = 0f
             if (touchState.lx != 128 || touchState.ly != 128) {
@@ -566,7 +575,7 @@ class ControllerView @JvmOverloads constructor(
         private fun update(x: Float, y: Float, first: Boolean) {
             // Angle 0 = up, clockwise, snapped to the nearest of 8 directions. The arithmetic
             // lives in ControlGeometry so it can be tested without a View.
-            val newHat = ControlGeometry.hatFor(x - cx, y - cy, radius)
+            val newHat = ControlGeometry.hatFor(x - cx, y - cy, radius, touchState.hat)
             if (newHat != touchState.hat) {
                 touchState.hat = newHat
                 notifyChanged()
@@ -607,6 +616,7 @@ class ControllerView @JvmOverloads constructor(
         }
 
         override fun onUp() {
+            reading.resetAxes()
             knobX = 0f
             knobY = 0f
             setAxes(128, 128)
@@ -1575,6 +1585,35 @@ class ControllerView @JvmOverloads constructor(
 
     // ----------------------------------------------------------------- touch
 
+    private val trackingTriggers get() = btnL2.pointerId >= 0 || btnR2.pointerId >= 0
+
+    private fun captureHistory(event: MotionEvent) {
+        val triggers = trackingTriggers
+        if (!triggers && contacts.slideCount == 0) return
+        // Keep turning points and button edges. Replaying every axis sample adds work
+        // to the sender and would move the shooter camera twice.
+        for (sample in 0 until event.historySize) {
+            beginBatch()
+            if (triggers) {
+                btnL2.sampleTrigger(event, sample)
+                btnR2.sampleTrigger(event, sample)
+            }
+            if (contacts.slideCount > 0) {
+                contacts.update(event::findPointerIndex, { event.getHistoricalX(it, sample) },
+                    { event.getHistoricalY(it, sample) }, slidesOnly = true, pickSlide = ::faceAt)
+            }
+            endBatch()
+        }
+    }
+
+    private fun sampleTriggers(event: MotionEvent) {
+        if (!trackingTriggers) return
+        beginBatch()
+        btnL2.sampleTrigger(event, -1)
+        btnR2.sampleTrigger(event, -1)
+        endBatch()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isPanningBackground) {
@@ -1595,6 +1634,7 @@ class ControllerView @JvmOverloads constructor(
                         requestUnbufferedDispatch(event)
                     }
                 }
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) sampleTriggers(event)
                 val index = event.actionIndex
                 contacts.down(
                     event.getPointerId(index), event.getX(index), event.getY(index),
@@ -1604,21 +1644,20 @@ class ControllerView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (contacts.count == 0) return true
-                // Android can batch an entire pass across a key into one move. Keep those edges
-                // without replaying stale analog values or moving the shooter camera twice.
-                if (contacts.slideCount > 0) for (sample in 0 until event.historySize) {
-                    beginBatch()
-                    contacts.update(event::findPointerIndex, { event.getHistoricalX(it, sample) },
-                        { event.getHistoricalY(it, sample) }, slidesOnly = true, pickSlide = ::faceAt)
-                    endBatch()
-                }
+                captureHistory(event)
                 beginBatch()
                 contacts.update(event::findPointerIndex, event::getX, event::getY, pickSlide = ::faceAt)
                 endBatch()
                 invalidate()
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
-                contacts.up(event.getPointerId(event.actionIndex))
+                val cancelled = android.os.Build.VERSION.SDK_INT >= 33 &&
+                    event.flags and MotionEvent.FLAG_CANCELED != 0
+                if (!cancelled && trackingTriggers) {
+                    captureHistory(event)
+                    sampleTriggers(event)
+                }
+                contacts.up(event.getPointerId(event.actionIndex), cancelled)
                 if (event.actionMasked == MotionEvent.ACTION_UP) cancelTouches()
                 invalidate()
             }

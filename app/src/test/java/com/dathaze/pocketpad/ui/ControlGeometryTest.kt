@@ -1,5 +1,6 @@
 package com.dathaze.pocketpad.ui
 
+import com.dathaze.pocketpad.hid.HidConstants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -13,6 +14,51 @@ import org.junit.Test
  * arithmetic lived inside a `View` subclass.
  */
 class ControlGeometryTest {
+
+    private fun hatAt(degrees: Double, previous: Int): Int {
+        val angle = Math.toRadians(degrees)
+        return ControlGeometry.hatFor(
+            (80 * Math.sin(angle)).toFloat(), (-80 * Math.cos(angle)).toFloat(), 100f, previous
+        )
+    }
+
+    @Test
+    fun aHeldDirectionResistsJitterAtAllEightBoundariesIncludingTheWrap() {
+        for (current in 0..7) {
+            val next = (current + 1) % 8
+            val edge = current * 45.0 + 22.5
+            assertEquals(current, hatAt(edge - 1.0, HidConstants.HAT_NEUTRAL))
+            assertEquals(next, hatAt(edge + 1.0, HidConstants.HAT_NEUTRAL))
+            assertEquals(current, hatAt(edge + 2.9, current))
+            assertEquals(next, hatAt(edge + 3.1, current))
+            assertEquals(next, hatAt(edge - 2.9, next))
+            assertEquals(current, hatAt(edge - 3.1, next))
+        }
+    }
+
+    @Test
+    fun theCentreBandOnlySustainsAnExistingDirectionAtAnyPadSize() {
+        val rest = HidConstants.HAT_NEUTRAL
+        for (r in listOf(35f, 100f, 240f)) {
+            fun right(distance: Float, previous: Int) = ControlGeometry.hatFor(r * distance, 0f, r, previous)
+            assertEquals(rest, ControlGeometry.hatFor(r * .17f, 0f, r))
+            assertEquals(rest, right(.17f, rest))
+            assertEquals(2, right(.19f, rest))
+            assertEquals(2, right(.16f, 2))
+            assertEquals(rest, right(.16f, 6))
+            assertEquals(rest, right(.14f, 2))
+            assertEquals(rest, right(.17f, -1))
+        }
+    }
+
+    @Test
+    fun reversalsAndReturnsToCentreTakeOneSample() {
+        for (current in 0..7) {
+            assertEquals((current + 4) % 8, hatAt(current * 45.0 + 180.0, current))
+            assertEquals(HidConstants.HAT_NEUTRAL, ControlGeometry.hatFor(0f, 0f, 100f, current))
+            assertEquals(HidConstants.HAT_NEUTRAL, ControlGeometry.hatFor(0f, -50f, 0f, current))
+        }
+    }
 
     // ----------------------------------------------------------- hit testing
 

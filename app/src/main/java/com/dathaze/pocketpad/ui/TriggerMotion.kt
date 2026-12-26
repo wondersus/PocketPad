@@ -15,7 +15,7 @@ internal class TriggerMotion {
         val target = 1.6f * level / (1f + 0.6f * level)
         if (animate && position != target) {
             val dt = if (moving) (now - lastFrame).coerceIn(0L, 50L).toFloat() else 12f
-            val decay = if (target < position) 31f else 20f
+            val decay = if (target < position) 26f else 14f
             position += (target - position) * (1f - exp(-dt / decay))
             moving = abs(position - target) > 0.004f
         } else {

@@ -168,7 +168,7 @@
     <string name="sheet_sub_bluetooth">管理手机已配对的设备</string>
     <string name="sheet_sub_move">拖动位置，单独调整按键大小</string>
     <string name="sheet_sub_help">Windows、电视和模拟器的连接方法</string>
-    <string name="sheet_version" translatable="false">2.17.0</string>
+    <string name="sheet_version" translatable="false">2.18.0</string>
     <string name="sheet_tab_settings">手柄设置</string>
     <string name="sheet_tab_preview">预览手柄</string>
     <string name="sheet_disconnect_hint">停止与当前设备的连接</string>

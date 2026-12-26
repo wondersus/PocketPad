@@ -25,6 +25,8 @@ object ControlGeometry {
      * it happens to lean by a pixel.
      */
     const val DPAD_DEAD_ZONE = 0.18f
+    private const val DPAD_RELEASE = 0.15f
+    private const val DPAD_HOLD_ANGLE = 22.5 + 3.0
 
     /**
      * Which of the eight hat directions a touch at ([dx], [dy]) from the centre points at, or
@@ -34,12 +36,22 @@ object ControlGeometry {
      * coordinates. Hat values run clockwise from 0 = up, which is what the report descriptor
      * declares.
      */
-    fun hatFor(dx: Float, dy: Float, radius: Float): Int {
+    fun hatFor(dx: Float, dy: Float, radius: Float): Int =
+        hatFor(dx, dy, radius, HidConstants.HAT_NEUTRAL)
+
+    /** The held sector extends slightly past its edges. No timer delays a reversal or release. */
+    fun hatFor(dx: Float, dy: Float, radius: Float, previous: Int): Int {
         val distance = hypot(dx.toDouble(), dy.toDouble())
-        if (radius <= 0f || distance < radius * DPAD_DEAD_ZONE) return HidConstants.HAT_NEUTRAL
+        if (radius <= 0f || distance <= radius * DPAD_RELEASE) return HidConstants.HAT_NEUTRAL
         // Measured from straight up, turning clockwise: atan2's first argument is the sideways
         // component and its second is the upward one, which is why dy is negated.
         val degrees = (Math.toDegrees(atan2(dx.toDouble(), -dy.toDouble())) + 360.0) % 360.0
+        if (previous in 0..7) {
+            val offset = kotlin.math.abs(degrees - previous * 45.0)
+            if (minOf(offset, 360.0 - offset) <= DPAD_HOLD_ANGLE) return previous
+        }
+        // The inner band can sustain the current direction, but cannot start another one.
+        if (distance < radius * DPAD_DEAD_ZONE) return HidConstants.HAT_NEUTRAL
         // Each direction owns 45 degrees, centred on itself, so the boundary sits at 22.5.
         return ((degrees + 22.5) / 45.0).toInt() % 8
     }
@@ -124,6 +136,11 @@ object ControlGeometry {
         var y = CENTRE
         var knobX = 0f
         var knobY = 0f
+
+        fun resetAxes() {
+            x = CENTRE
+            y = CENTRE
+        }
     }
 
     class StickProfile(deadZone: Int, sensitivity: Int, curve: Int) {
@@ -154,19 +171,23 @@ object ControlGeometry {
         out.knobY = dy * scale
         val dead = travel * profile.dead
         if (travel <= 0f || distance <= dead) {
-            out.x = CENTRE
-            out.y = CENTRE
+            out.resetAxes()
         } else {
             val radial = ((distance - dead) / (travel - dead)).coerceAtMost(1f)
             val shaped = response(radial, profile.gain).pow(profile.exponent)
-            out.x = axisValue(dx / distance * shaped)
-            out.y = axisValue(dy / distance * shaped)
+            out.x = axisValue(dx / distance * shaped, out.x)
+            out.y = axisValue(dy / distance * shaped, out.y)
         }
         return out
     }
 
-    private fun axisValue(fraction: Float): Int =
-        (CENTRE + fraction * 127f).toDouble().let { Math.round(it).toInt() }.coerceIn(0, 255)
+    private fun axisValue(fraction: Float, previous: Int): Int {
+        val raw = CENTRE + fraction * 127f
+        val next = Math.round(raw).coerceIn(1, 255)
+        // Prevent toggling around a rounding boundary without filtering fast motion.
+        if (next == CENTRE || next == 1 || next == 255) return next
+        return if (kotlin.math.abs(raw - previous) < .78f) previous else next
+    }
 
     // ---------------------------------------------------------------- triggers
 
@@ -183,7 +204,10 @@ object ControlGeometry {
     ): Int {
         val travel = minOf(radius * (if (pull) PULL_TRAVEL else TRIGGER_TRAVEL), available)
         if (travel <= 0f) return if (pull) 0 else 255
-        val progress = (if (pull) dragY else -dragY) / travel
+        return triggerLevel((if (pull) dragY else -dragY) / travel, pull, sensitivity, deadZone)
+    }
+
+    internal fun triggerLevel(progress: Float, pull: Boolean, sensitivity: Int, deadZone: Int): Int {
         val dead = deadZone.coerceIn(0, 30) / 100f
         val t = ((progress - dead) / (1f - dead)).coerceIn(0f, 1f)
         // Blend smoothstep with linear travel so both ends stay precise without going flat.

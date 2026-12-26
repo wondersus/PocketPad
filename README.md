@@ -6,13 +6,19 @@
 
 **[下载稳定版 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
 
-**[2.17.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.17.0)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
+**[2.18.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.18.0)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-2.18.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-USB-2.18.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
 
 ![PocketPad 横屏实机截图。两根摇杆错位排列，左右肩键位于顶部，右侧是彩色 ABXY 按键。](docs/screenshots/rotate-pad-zh.png)
 
-> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.17.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
+> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.18.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
 
-## 2.17.0 预览
+## 2.18.0 预览
+
+**拉满后，回推就能减力。** 在「手柄 → 手感与连接 → 扳机」打开赛车模式。按住 LT 或 RT 下拉，键帽下方的短条会显示力度。即使拇指滑过满力位置，也能从当前位置往上推，松手立即归零。
+
+![赛车模式下 LT 接近半程，RT 保持松开](docs/screenshots/trigger-pressure.png)
+
+**握稳一点，转向更准。** 扳机行程会根据按钮大小和屏幕边缘的空间调整。保持油门时会过滤细小的手抖。十字键在两个方向的分界处更稳定，摇杆在相邻刻度之间也更少来回跳。触屏射击布局下，按住开火或瞄准时向上滑动，仍保持按下。
 
 **从 A 滑到 B，不用先抬手。** 在右侧四个键之间滑动，经过哪个就按下哪个。也可以从空白处滑进来。滑到中间的空隙或抬手就松开。想同时按两个键，用两根手指各按一个。
 
@@ -39,10 +45,10 @@
 
 <p align="center">
   <img src="docs/screenshots/portrait-trigger.png" width="202" alt="纯黑主题的竖屏手柄，右扳机拉到约一半">
-  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk"><img src="docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.17.0 安卓安装包"></a>
+  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-2.18.0.apk"><img src="docs/qr/v2.18.0/PocketPad-2.18.0.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.18.0 安卓安装包"></a>
 </p>
 
-[安卓安装包二维码](docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.17.0/PocketPad-2.17.0-Release-QR.png) · [源码二维码](docs/qr/v2.17.0/PocketPad-2.17.0-Source-QR.png)
+[安卓安装包二维码](docs/qr/v2.18.0/PocketPad-2.18.0.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.18.0/PocketPad-USB-2.18.0-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.18.0/PocketPad-2.18.0-Release-QR.png) · [源码二维码](docs/qr/v2.18.0/PocketPad-2.18.0-Source-QR.png)
 
 ## 纯黑主题与有线连接
 
@@ -106,8 +112,11 @@
 | 2.15.0 预览 | 赛车模式支持渐进式下拉、力度指示与回弹，六套竖屏布局的主要按键移到下方。 |
 | 2.16.0 预览 | 顶部一键切换横竖屏，设置页按屏幕、挖孔与字号调整导航和分列。 |
 | 2.17.0 预览 | 加入 ABXY 滑动输入开关，滑入新键、按下十字键和换方向时提供短振。 |
+| 2.18.0 预览 | 优化 LT / RT 回推、快速轻拉和双指操作，减少摇杆和十字键抖动。 |
 
 ### 验证范围
+
+**2.18.0 预览**　调试版和正式版各通过 565 项单元测试。Android 13 真机通过 14 项操作与布局测试和 1 项 USB 传输测试。左右扳机沿相同轨迹拉过满力位置再回推 30 像素，2.17.0 仍为 255，新版降到 243。松手均归零。数值来自 USB 输入监测，未测本版蓝牙端到端延迟及 Windows 游戏表现。
 
 **2.17.0 预览**　调试版和正式版各通过 553 项单元测试，Android 13 真机通过 12 项设备测试。验证了横竖屏滑入、快速划过、双指换键、切回点按和重启保留开关。正式版另核对了 A 滑到 B 的两种开关状态，以及 ABXY 和十字键的振动记录。未在 Windows 游戏中实测本次改动。
 

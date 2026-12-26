@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.17.0 belong to this fork.
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.18.0 belong to this fork.
 
 Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
 
@@ -10,9 +10,15 @@ Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compat
 
 ![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/rotate-pad.png)
 
-## 2.17.0 preview
+## 2.18.0 preview
 
-[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.17.0)
+[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-2.18.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-USB-2.18.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.18.0)
+
+**Back off from full throttle.** Enable **Pad → Tuning → Triggers → Racing mode**. Pull LT or RT down and watch the pressure bar. If you drag past full travel, slide back from wherever your thumb is to reduce pressure. Lift to release.
+
+![LT near half pressure while RT is at rest](docs/screenshots/trigger-pressure.png)
+
+Trigger travel adjusts to the available screen space. Quick pulls retain their peak more reliably. Small movements near a stick step or D-pad boundary are less likely to cause chatter. In the shooter layout, dragging upward while holding fire or aim keeps the button pressed.
 
 **Slide from A to B without lifting your thumb.** You can start in a gap and slide onto a key. Slip back into the center or lift to release. For a chord, use two fingers.
 
@@ -39,7 +45,7 @@ The default is full pressure on tap. Upgrading keeps the existing switch. The to
 
 <img src="docs/screenshots/portrait-trigger.png" width="202" alt="Portrait mode in Pure Black, with RT pulled halfway">
 
-[Scan to install the Android APK](docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png) · [All four QR codes](docs/qr/v2.17.0)
+[Scan to install the Android APK](docs/qr/v2.18.0/PocketPad-2.18.0.apk-QR.png) · [All four QR codes](docs/qr/v2.18.0)
 
 Select **Style → Pure Black** for a true black background and grayscale controls. Your previous background stays available when you switch back.
 
@@ -81,6 +87,8 @@ PocketPad presents a standard Bluetooth HID gamepad. The Xbox-style layout chang
 Background mode can keep the Bluetooth link active while the screen is off. Android battery restrictions can interrupt it, and a locked touchscreen cannot receive game input. You can keep the display awake during play.
 
 ## What we tested
+
+- In 2.18.0, **565 unit tests** passed in each build. Android 13 passed 14 UI and input tests plus one USB transport test. In USB monitoring, both triggers dropped from 255 to 243 after reversing 30 pixels past full travel. The same motion stayed at 255 on 2.17.0. Both builds returned to zero on release. We did not measure Bluetooth latency or test Windows games in this round.
 
 - In 2.17.0, **553 unit tests** passed in each build and **12 device tests** passed on Android 13. Tests covered swipes in both orientations, batched touches, multi-finger handoff and switch persistence. On the signed build we checked A-to-B slides with the switch both ways and verified ABXY and D-pad vibration events in the system log. No Windows game was tested in this round.
 

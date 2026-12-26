@@ -156,9 +156,9 @@ internal class PadControls(context: Context, var colors: PadPalette) {
     }
 
     fun meter(canvas: Canvas, r: Float, level: Float, color: Int, y: Float, x: Float = 0f) {
-        val from = x - r * 0.56f
-        val end = x + r * 0.56f
-        val thickness = r * 0.077f
+        val from = x - r * 0.66f
+        val end = x + r * 0.66f
+        val thickness = r * 0.095f
         canvas.drawLine(from, y, end, y, ink(ColorUtils.setAlphaComponent(color, 72), thickness))
         if (level > 0f) {
             canvas.drawLine(from, y, from + (end - from) * level, y, ink(color, thickness))

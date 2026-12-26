@@ -28,8 +28,8 @@ package com.dathaze.pocketpad.hid
  *  - **Button and hat bits are transitions.** Each distinct one is queued in its own frame and
  *    delivered in order. Nothing merges them, nothing reorders them, nothing skips one because a
  *    newer frame exists.
- *  - **Stick and trigger positions are a level.** Only the newest matters, so a new sample
- *    overwrites the pending one *in place* as long as the buttons around it have not changed.
+ *  - **Analog motion normally replaces the pending sample.** Keep a short trigger pull or
+ *    full squeeze before it reverses, even when the digital trigger bit does not change.
  *
  * A press, three stick samples and a release therefore leave three frames, not five and not one.
  *
@@ -132,15 +132,33 @@ class ReportQueue(
                 suppressedDuplicates++
                 return
             }
-            // Same buttons, different stick or trigger position: the newer sample replaces the
-            // older one. The frame has not been sent yet, so nothing is lost by rewriting it.
-            frames.removeLast()
-            frames.addLast(report.copyOf())
-            coalescedSamples++
-            return
+            if (!keepTriggerTurn(tail, report)) {
+                frames.removeLast()
+                // A brief dip returned to the exact queued peak. Never suppress a return
+                // against lastAccepted here: the replaced head could still be in flight.
+                if (frames.lastOrNull()?.contentEquals(report) != true) frames.addLast(report.copyOf())
+                coalescedSamples++
+                return
+            }
         }
         frames.addLast(report.copyOf())
         trimToCapacity()
+    }
+
+    private fun keepTriggerTurn(tail: ByteArray, next: ByteArray): Boolean {
+        // Leave room for one peak per trigger and the current state. Never let noisy
+        // end stops build a backlog or evict a pending button/hat transition.
+        if (size >= minOf(capacity, 3)) return false
+        val previous = frames.getOrNull(size - 2) ?: lastAccepted
+        for (axis in 7..8) {
+            val level = tail[axis].toInt() and 0xff
+            val after = next[axis].toInt() and 0xff
+            if (level == after) continue
+            val before = previous?.get(axis)?.toInt()?.and(0xff) ?: 0
+            if (level == 0 && before > 0) return true
+            if (level > before && level > after && (before == 0 || level == 255 || after == 0)) return true
+        }
+        return false
     }
 
     /** The frame to send next, or null when there is nothing pending. */

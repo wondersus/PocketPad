@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [English](#english)
 
-要使用 ABXY 滑动输入、一键横竖切换、自适应设置、赛车模式或纯黑主题，请下载 [2.17.0 预发布版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk) 或 [扫码安装](qr/v2.17.0/PocketPad-2.17.0.apk-QR.png)。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
+要使用 ABXY 滑动输入、一键横竖切换、自适应设置、赛车模式或纯黑主题，请下载 [2.18.0 预发布版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-2.18.0.apk) 或 [扫码安装](qr/v2.18.0/PocketPad-2.18.0.apk-QR.png)。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
 
 「设置 → 手柄 → ABXY 滑动输入」默认开启。关闭后需要分别点按各键，不影响十字键换向。
 
@@ -36,7 +36,7 @@ Windows 可按 **Win + R**，输入 `joy.cpl` 回车，选中手柄后点 **属�
 
 ## English
 
-For optional ABXY sliding, manual rotation, adaptive settings, Racing mode, Pure Black and experimental USB support, install the [2.17.0 preview APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk). The Bluetooth instructions below also work in the preview.
+For optional ABXY sliding, manual rotation, adaptive settings, Racing mode, Pure Black and experimental USB support, install the [2.18.0 preview APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.0/PocketPad-2.18.0.apk). The Bluetooth instructions below also work in the preview.
 
 1. For the stable build, on an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
 2. Open PocketPad, enable Bluetooth and grant the requested nearby device permissions. Tap the Bluetooth status, then **Make phone visible**.

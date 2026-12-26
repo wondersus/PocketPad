@@ -72,6 +72,10 @@ class ControllerTouchTest {
 
     @Test fun portraitIndependentTriggers() = exercise(landscape = false, check = Check.TRIGGERS)
 
+    @Test fun fastTriggerEdgesAndThumbDrift() = exercise(landscape = true, check = Check.EDGES)
+
+    @Test fun portraitTriggerEdgesAndThumbDrift() = exercise(landscape = false, check = Check.EDGES)
+
     @Test fun landscapeFaceButtonSlides() = exerciseSlides(910, 420)
 
     @Test fun portraitFaceButtonSlides() = exerciseSlides(420, 910)
@@ -86,7 +90,7 @@ class ControllerTouchTest {
         }
     }
 
-    private enum class Check { MULTITOUCH, TRIGGERS, SLIDES }
+    private enum class Check { MULTITOUCH, TRIGGERS, EDGES, SLIDES }
 
     private fun exercise(landscape: Boolean, check: Check = Check.MULTITOUCH) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -127,10 +131,14 @@ class ControllerTouchTest {
         val oldSound = pad.onClickSound
         val clicks = mutableListOf<PadClick>()
         val reports = mutableListOf<Int>()
+        val levels = mutableListOf<Pair<Int, Int>>()
         var settingsOpened = false
         // Observe the real view without transmitting synthetic button presses to a paired host.
         pad.listener = object : ControllerView.Listener {
-            override fun onTouchStateChanged() { reports.add(pad.touchState.buttons) }
+            override fun onTouchStateChanged() {
+                reports.add(pad.touchState.buttons)
+                if (check == Check.EDGES) levels.add(pad.touchState.lt to pad.touchState.rt)
+            }
             override fun onOpenSettings() { settingsOpened = true }
             override fun onHomeLongPress() = Unit
         }
@@ -143,6 +151,7 @@ class ControllerTouchTest {
             val input = Fingers(pad)
             when (check) {
                 Check.TRIGGERS -> return testTriggers(pad, input) { reports.size }
+                Check.EDGES -> return testTriggerEdges(pad, input, levels)
                 Check.SLIDES -> return testSlides(pad, input, reports, clicks)
                 Check.MULTITOUCH -> Unit
             }
@@ -364,6 +373,63 @@ class ControllerTouchTest {
         neutral()
     }
 
+    private fun testTriggerEdges(
+        pad: ControllerView, input: Fingers, levels: MutableList<Pair<Int, Int>>
+    ) {
+        val state = pad.touchState
+        val lt = input.onControl("l2", 18)
+        val rt = input.onControl("r2", 1)
+        fun Finger.pull(fraction: Float) = input.pull(this, fraction)
+        fun neutral() = assertArrayEquals(GamepadState().toReport(), state.toReport())
+        pad.tuning = InputTuning(analogTriggers = true)
+        input.down(lt)
+        levels.clear()
+        input.sweep(lt.pull(1f), lt)
+        input.lift(lt)
+        assertEquals(listOf(255 to 0, 0 to 0), levels)
+        neutral()
+
+        input.down(rt)
+        levels.clear()
+        input.liftAt(rt.pull(1f))
+        assertEquals(listOf(0 to 255, 0 to 0), levels)
+        neutral()
+
+        input.down(lt)
+        input.down(rt)
+        input.move(rt.pull(.5f), lt.pull(1.5f))
+        val half = state.rt
+        assertTrue(half in 115..130)
+        assertEquals(255, state.lt)
+        input.move(lt.pull(1.4f), rt.pull(.5f))
+        assertTrue(state.lt in 220..250)
+        assertEquals(half, state.rt)
+        levels.clear()
+        repeat(10) {
+            val drift = if (it % 2 == 0) .001f else -.001f
+            input.move(lt.pull(1.4f + drift), rt.pull(.5f - drift))
+        }
+        assertTrue(levels.isEmpty())
+        input.liftAt(lt.pull(1.5f))
+        assertEquals(listOf(255 to half, 0 to half), levels)
+        input.cancel()
+        neutral()
+
+        pad.skin = ControllerView.Skin.TOUCH
+        val fire = input.onControl("tfire", 4)
+        val aim = input.onControl("taim", 7)
+        input.down(fire)
+        input.down(aim)
+        input.move(aim.copy(y = 0f), fire.copy(y = 0f))
+        assertEquals(255, state.lt)
+        assertEquals(255, state.rt)
+        input.lift(aim)
+        assertEquals(0, state.lt)
+        assertEquals(255, state.rt)
+        input.cancel()
+        neutral()
+    }
+
     private fun testTriggers(pad: ControllerView, input: Fingers, reports: () -> Int) {
         val state = pad.touchState
         val lt = input.onControl("l2", 17)
@@ -461,8 +527,9 @@ class ControllerTouchTest {
         fun pull(point: Finger, fraction: Float): Finger {
             // Use the actual button size and available space, including user-edited positions.
             val density = pad.resources.displayMetrics.density
-            val room = (pad.height - point.y - 4f * density).coerceAtLeast(12f * density)
-            val travel = minOf(ControlGeometry.PULL_TRAVEL * point.radius, room)
+            val room = pad.height - point.y
+            val travel = minOf((3.8f * point.radius).coerceIn(88f * density, 128f * density),
+                room - minOf(8f * density, room * .15f))
             return point.copy(y = point.y + fraction * travel)
         }
 
@@ -477,6 +544,11 @@ class ControllerTouchTest {
             points.clear()
             points.addAll(updated)
             dispatch(MotionEvent.ACTION_MOVE)
+        }
+
+        fun liftAt(point: Finger) {
+            points[points.indexOfFirst { it.id == point.id }] = point
+            lift(point)
         }
 
         fun lift(point: Finger) {

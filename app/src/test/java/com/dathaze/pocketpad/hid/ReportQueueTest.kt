@@ -249,6 +249,89 @@ class ReportQueueTest {
         assertEquals("right trigger analog", 255, last[8].toInt() and 0xFF)
     }
 
+    @Test
+    fun lightPullsKeepTheirPeakEvenWithoutDigitalTriggerBits() {
+        for (axis in 7..8) {
+            val q = ReportQueue()
+            val link = FakeLink()
+            for (level in listOf(0, 4, 17, 40, 21, 3, 0)) {
+                q.offer(if (axis == 7) report(lt = level) else report(rt = level))
+            }
+            drain(q, link)
+            assertEquals(listOf(40, 0), link.delivered.map { it[axis].toInt() and 0xff })
+        }
+    }
+
+    @Test
+    fun independentPeaksKeepOriginalStickAndButtonSnapshots() {
+        val q = ReportQueue()
+        val held = bit(HidConstants.BTN_L2) or bit(HidConstants.BTN_R2)
+        val left = report(held, lt = 255, rt = 65, lx = 155)
+        val right = report(held, lt = 153, rt = 255, lx = 180)
+        val latest = report(held, lt = 110, rt = 121, lx = 204)
+        q.offer(left)
+        q.offer(right)
+        q.offer(latest)
+        q.offer(report())
+        for (expected in listOf(left, right, latest, report())) {
+            assertArrayEquals(expected, q.peek())
+            q.onSent()
+        }
+        assertTrue(q.isEmpty)
+    }
+
+    @Test
+    fun fullTravelJitterAndLongSweepsDoNotBackUpOtherControls() {
+        val q = ReportQueue()
+        val held = bit(HidConstants.BTN_R2)
+        for (level in 51..255) q.offer(report(held, rt = level))
+        assertEquals(1, q.size)
+        repeat(100) {
+            q.offer(report(held, rt = 254))
+            q.offer(report(held, rt = 255))
+        }
+        assertEquals(1, q.size)
+        for (level in 254 downTo 51) q.offer(report(held, rt = level))
+        assertEquals(2, q.size)
+        assertArrayEquals(report(held, rt = 255), q.peek())
+        assertArrayEquals(report(held, rt = 51), q.peekNewest())
+        repeat(100) { q.offer(report(held, rt = 254 + it % 2, lx = it)) }
+        assertTrue(q.size <= 3)
+        assertEquals(0, q.droppedFrames)
+        q.offer(report())
+        assertArrayEquals(report(), q.peekNewest())
+    }
+
+    @Test
+    fun inFlightLightPullSurvivesRetryAndAQuickRepressKeepsTheRelease() {
+        val q = ReportQueue()
+        q.offer(report(rt = 36))
+        val press = requireNotNull(q.peek())
+        q.offer(report())
+        q.offer(report(rt = 29))
+        assertTrue(q.complete(press, false))
+        assertFalse(q.complete(press, true))
+        assertArrayEquals(report(), q.peek())
+        q.onSent()
+        assertArrayEquals(report(rt = 29), q.peek())
+        q.reset()
+        q.offer(report(rt = 12))
+        q.offer(report())
+        assertEquals(2, q.size)
+    }
+
+    @Test
+    fun triggerTurnsNeverEvictButtonTransitionsAtCapacity() {
+        val q = ReportQueue(capacity = 2)
+        val tap = report(buttons = bit(HidConstants.BTN_CROSS))
+        q.offer(tap)
+        q.offer(report(lt = 37))
+        q.offer(report())
+        assertEquals(0, q.droppedFrames)
+        assertArrayEquals(tap, q.peek())
+        assertArrayEquals(report(), q.peekNewest())
+    }
+
     // --------------------------------------- 9. fingers arriving and leaving
 
     @Test

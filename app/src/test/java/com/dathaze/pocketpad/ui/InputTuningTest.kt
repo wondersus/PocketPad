@@ -102,6 +102,65 @@ class InputTuningTest {
     }
 
     @Test
+    fun steeringDoesNotOscillateBetweenAdjacentStepsOrDelayReversals() {
+        val profile = ControlGeometry.StickProfile(0, 100, 100)
+        val result = ControlGeometry.StickReading()
+        fun steer(value: Float) = geometry.stickReading(value * travel / 127f, 0f, radius, profile, result).x
+        assertEquals(168, steer(40f))
+        repeat(20) { assertEquals(168, steer(if (it % 2 == 0) 40.68f else 40.33f)) }
+        assertEquals(169, steer(40.9f))
+        assertEquals(169, steer(40.38f))
+        assertEquals(1, steer(-127f))
+        assertEquals(255, steer(127f))
+        assertEquals(128, steer(0f))
+    }
+
+    @Test
+    fun excessPullDoesNotCreateDeadTravelWhenBackingOff() {
+        for (density in listOf(1f, 2.75f, 4f)) for (radiusDp in listOf(15f, 32f, 70f)) {
+            val stroke = TriggerStroke()
+            val start = 70f * density
+            val reach = TriggerStroke.pullDistance(radiusDp * density, density)
+            assertTrue(reach / density in 88f..128f)
+            assertEquals(0, stroke.start(start, radiusDp * density, density, 500f * density, true))
+            fun read(fraction: Float) = stroke.move(start + fraction * reach, 100, 4)
+            assertEquals(0, read(.025f))
+            assertTrue(read(.5f) in 115..130)
+            assertEquals(255, read(1.65f))
+            assertTrue(read(1.60f) in 230..254)
+            assertTrue(read(1.15f) in 115..130)
+            assertEquals(0, read(.65f))
+            assertEquals(0, read(0f))
+            assertTrue(read(.5f) in 115..130)
+        }
+    }
+
+    @Test
+    fun holdingAStrokeSuppressesTremorButSlowSmallMovementsAccumulate() {
+        val stroke = TriggerStroke()
+        stroke.start(30f, 40f, 1f, 400f, true)
+        fun value(y: Float) = stroke.move(y, 100, 4)
+        val half = value(94f)
+        repeat(30) { assertEquals(half, value(if (it % 2 == 0) 94.4f else 93.6f)) }
+        for (i in 1..8) value(94f + .1f * i)
+        assertTrue(value(94.8f) > half)
+        assertEquals(255, value(158f))
+        assertEquals(0, value(30f))
+    }
+
+    @Test
+    fun nearEdgeAndRegripAlwaysRecoverBothEnds() {
+        val stroke = TriggerStroke()
+        for (gain in listOf(50, 100, 200)) for (pull in listOf(true, false)) {
+            val base = if (pull) 0 else 255
+            assertEquals(base, stroke.start(90f, 34f, 2f, 10f, pull))
+            val end = if (pull) 99f else 81f
+            assertEquals(255 - base, stroke.move(end, gain, 30))
+            assertEquals(base, stroke.move(90f, gain, 30))
+        }
+    }
+
+    @Test
     fun triggerAnimationIsDampedBoundedAndStopsRequestingFrames() {
         val key = TriggerMotion()
         assertTrue(key.step(1f, 1000L, true) in 0.1f..0.8f)
