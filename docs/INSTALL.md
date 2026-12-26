@@ -2,11 +2,11 @@
 
 [返回首页](../README.md) · [English](#english)
 
-想使用纯黑主题，请安装 [2.14.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0) 中的 APK。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
+要使用新版赛车模式、竖屏布局或纯黑主题，请下载 [2.15.0 预发布版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-2.15.0.apk) 或 [扫码安装](qr/v2.15.0/PocketPad-2.15.0.apk-QR.png)。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
 
 ## 在手机上安装
 
-1. 用 Android 9 或更新的手机打开 [wondersus 的发布页](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)。在 **Assets** 下点 **PocketPad-2.13.0.apk**，这是可安装的应用。ZIP 是源代码，WAV 是试听文件。
+1. 如需 **2.13.0 稳定版**，用 Android 9 或更新的手机打开 [wondersus 的发布页](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)。在 **Assets** 下点 **PocketPad-2.13.0.apk**，这是可安装的应用。ZIP 是源代码，WAV 是试听文件。
 2. 从下载列表打开 APK，核对来源后按 Android 提示安装。如果手机提示文件不安全，先停下核对文件和来源，保留系统安全检查。
 3. 开启蓝牙，打开 PocketPad，按提示允许访问附近的设备。手机需要支持蓝牙 HID 设备模式，才能作为手柄使用。
 
@@ -34,9 +34,9 @@ Windows 可按 **Win + R**，输入 `joy.cpl` 回车，选中手柄后点 **属�
 
 ## English
 
-For Pure Black and experimental USB support, install the [2.14.0 preview](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0). The Bluetooth instructions below also work in the preview.
+For the updated Racing mode, portrait layouts, Pure Black and experimental USB support, install the [2.15.0 preview APK](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-2.15.0.apk). The Bluetooth instructions below also work in the preview.
 
-1. On an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
+1. For the stable build, on an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
 2. Open PocketPad, enable Bluetooth and grant the requested nearby device permissions. Tap the Bluetooth status, then **Make phone visible**.
 3. Add the phone from the Bluetooth menu on your PC or TV. Confirm that both pairing codes match. If the connection does not start, tap **Link → Paired devices** and select the host.
 4. In Windows, press **Win + R**, enter `joy.cpl` and open **Properties → Test**. Test both sticks, both triggers and the buttons. Games that only support XInput may not respond.

@@ -2,17 +2,32 @@
 
 **简体中文**　·　[English](README.en.md)　·　[原项目 Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad)
 
-把安卓手机横过来，用两根拇指控制电脑或电视上的游戏。PocketPad 通过蓝牙直接发送手柄输入。接收设备支持标准蓝牙手柄时，不用装电脑端程序，也不用连同一个 Wi-Fi。
+用两根拇指在安卓手机上控制电脑或电视上的游戏。PocketPad 通过蓝牙直接发送手柄输入。接收设备支持标准蓝牙手柄时，不用装电脑端程序，也不用连同一个 Wi-Fi。
 
 **[下载稳定版 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
 
-**[2.14.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0)**　·　[下载纯黑主题 APK](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-2.14.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-USB-2.14.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
+**[2.15.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.15.0)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-2.15.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-USB-2.15.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
 
 ![PocketPad 横屏实机截图。两根摇杆错位排列，左右肩键位于顶部，右侧是彩色 ABXY 按键。](docs/screenshots/gamepad.png)
 
-> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.14.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
+> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.15.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
 
-## 2.14.0 预览
+## 2.15.0 预览
+
+**下拉控制油门和刹车**　点齿轮，进入「手柄 → 手感与连接 → 扳机」，打开 **赛车模式**。按住 LT 或 RT，下拉越远力度越大，往回推就减力。起步和接近满油门时更容易微调。两指可以同时控制油门和刹车。
+
+键帽只会轻轻下沉，看键名下方的短条就知道当前力度。松手时输入立即归零，键帽随后回弹。首次安装默认点按即满力，升级会沿用原来的开关。触屏射击布局始终点按开火。
+
+**竖屏握持**　在「手柄 → 手感与连接 → 常规」关闭「优先横屏握持」，竖起手机。六套默认布局把常用按键集中在下方，为底部手势留出空隙。已保存的自定义位置继续生效。
+
+<p align="center">
+  <img src="docs/screenshots/portrait-trigger.png" width="202" alt="纯黑主题的竖屏手柄，右扳机拉到约一半">
+  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-2.15.0.apk"><img src="docs/qr/v2.15.0/PocketPad-2.15.0.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.15.0 安卓安装包"></a>
+</p>
+
+[安卓安装包二维码](docs/qr/v2.15.0/PocketPad-2.15.0.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.15.0/PocketPad-USB-2.15.0-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.15.0/PocketPad-2.15.0-Release-QR.png) · [源码二维码](docs/qr/v2.15.0/PocketPad-2.15.0-Source-QR.png)
+
+## 纯黑主题与有线连接
 
 **纯黑主题**　打开「齿轮 → 外观 → 主题色 → 纯黑」。手柄背景为 `#000000`，按键、摇杆和图标使用黑白灰。切换回其他主题时，原先的背景选择会恢复。只想换主题，安装 APK 就够了。
 
@@ -71,8 +86,11 @@
 | 2.12.0 | 重做触控界面和大字设置，加入纯色主题、布局预览和挖孔屏避让。 |
 | 2.13.0 | 加入中英切换、独立音量和振动强度、转动摇杆的分格声与限位反馈，优化设置切页动画。 |
 | 2.14.0 预览 | 第七套主题「纯黑」，新增独立于蓝牙的 USB 传输和 Windows x64 接收器。 |
+| 2.15.0 预览 | 赛车模式支持渐进式下拉、力度指示与回弹，六套竖屏布局的主要按键移到下方。 |
 
 ### 验证范围
+
+**2.15.0 预览**　调试版和正式版各通过 548 项单元测试。Android 13 手机上通过 8 项设备测试，覆盖双扳机独立操作、横竖屏五指输入、切回前台、纯黑主题、六套竖屏布局在七种窗口尺寸下的按键位置与 USB 数据传输。另用正式版在手机上模拟下拉，Mac 经 USB 收到左右扳机由 0 加至 255、回推减力和松手归零的数值。
 
 **2.14.0 预览**　调试版和正式版各通过 546 项单元测试。Android 13 真机验证了六种布局的灰阶像素。通过实体 USB 线连接 Mac，运行两轮自动测试，核对按键、方向、摇杆、扳机、松手与重新接入。接收器的 8 项测试通过。尚未实测 Windows 虚拟驱动及游戏输入。
 

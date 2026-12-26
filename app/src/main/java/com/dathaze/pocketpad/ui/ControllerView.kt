@@ -240,8 +240,9 @@ class ControllerView @JvmOverloads constructor(
         private val isTrigger = buttonIndex == HidConstants.BTN_L2 || buttonIndex == HidConstants.BTN_R2
         private val triggerLimit = if (isTrigger) TravelLimit() else null
 
-        private val isPedal: Boolean
-            get() = tuning.racingTriggers && skin != Skin.TOUCH
+        private val triggerMotion = if (isTrigger) TriggerMotion() else null
+        private val pullMode: Boolean
+            get() = tuning.analogTriggers && skin != Skin.TOUCH
 
         private var inBounds = true
         override val pressed: Boolean get() = super.pressed && (inBounds || isEditingLayout)
@@ -249,7 +250,7 @@ class ControllerView @JvmOverloads constructor(
         override fun onDown(x: Float, y: Float) {
             downY = y
             inBounds = true
-            if (isTrigger) setTrigger(if (isPedal) 0 else 255)
+            if (isTrigger) setTrigger(if (pullMode) 0 else 255)
             else touchState.setButton(buttonIndex, true)
             // Deliver the input before playing either local effect.
             notifyChanged()
@@ -263,9 +264,9 @@ class ControllerView @JvmOverloads constructor(
 
         override fun onMove(x: Float, y: Float) {
             if (isTrigger) {
-                val available = (if (isPedal) height - downY else downY) - dp(4f)
+                val available = (if (pullMode) height - downY else downY) - dp(4f)
                 val value = ControlGeometry.triggerValue(
-                    y - downY, radius, isPedal, tuning.triggerSensitivity,
+                    y - downY, radius, pullMode, tuning.triggerSensitivity,
                     tuning.triggerDeadZone, available.coerceAtLeast(dp(12f))
                 )
                 val wasPressed = touchState.isPressed(buttonIndex)
@@ -349,8 +350,16 @@ class ControllerView @JvmOverloads constructor(
                 isShoulder -> {
                     val leftCap = this === btnL2 || this === btnR1 ||
                         (skin == Skin.SNES && this === btnL1)
+                    val level = if (isTrigger) triggerLevel / 255f else 0f
+                    val pull = isTrigger && pullMode && !isEditingLayout
+                    val motion = triggerMotion
+                    val travel = if (motion != null) {
+                        val depth = motion.step(level, frameTime, pull && ValueAnimator.areAnimatorsEnabled())
+                        if (motion.moving) postInvalidateOnAnimation()
+                        if (pull) min(radius * 0.32f, dp(11f)) * depth else 0f
+                    } else 0f
                     controls.shoulder(canvas, cx, cy, radius, force, label, leftCap,
-                        isTrigger, pill || skin == Skin.SNES, if (isTrigger) triggerLevel / 255f else 0f)
+                        isTrigger, pill || skin == Skin.SNES, level, travel)
                 }
                 isCaption -> controls.caption(canvas, cx, cy, radius, force, label)
                 skin == Skin.XBOX && (this === btnShare || this === btnOptions) ->
@@ -1205,12 +1214,9 @@ class ControllerView @JvmOverloads constructor(
         place(c, if (leftSide) margin else w - margin, y, r)
     }
 
-    /**
-     * Where the trigger row sits in portrait: below the status pill, because the pill spans most
-     * of a portrait screen's width and would otherwise cover the triggers.
-     */
-    private fun triggerRowPortrait(h: Float, r: Float): Float =
-        max(h * 0.075f, statusPillBottom + r)
+    // Measure portrait rows up from the bottom edge, so tall screens add space above the hands.
+    private fun portraitUnit(w: Float, h: Float): Float =
+        minOf(w, dp(460f), (h - dp(106f)).coerceAtLeast(1f) / 1.40f)
 
     /**
      * Where the trigger row sits in landscape. The pill is centred and the triggers are out at
@@ -1218,20 +1224,9 @@ class ControllerView @JvmOverloads constructor(
      */
     private fun triggerRowLandscape(h: Float, r: Float): Float = max(h * 0.126f, r * 1.18f + dp(4f))
 
-    /**
-     * The settings gear, top centre under the status pill.
-     *
-     * It used to sit in the bottom-left corner, which is exactly where a left thumb rests while
-     * playing — easy to open the menu by accident mid-game. Top centre is the one part of the
-     * screen no thumb occupies, and it is beside the status pill, which is the other thing you
-     * look up to check.
-     *
-     * [clearOf] is the lowest edge of anything already placed in the middle of the top strip,
-     * so the gear can be put under it.
-     */
-    private fun placeGearTopCentre(w: Float, h: Float, r: Float, clearOf: Float = 0f) {
+    private fun placeGearTopCentre(w: Float, h: Float, r: Float) {
         val y = if (w > h) max(statusPillBottom + r + dp(16f), h * 0.215f)
-            else max(statusPillBottom, clearOf) + r + dp(8f)
+            else statusPillBottom + r + dp(12f)
         place(gear, w * 0.5f, y, r)
     }
 
@@ -1240,29 +1235,31 @@ class ControllerView @JvmOverloads constructor(
     // control sits inside another's halo — spacing modeled on a real pad.
 
     private fun layoutPsPortrait(w: Float, h: Float) {
-        val unit = min(w, h * 0.46f)
-        val small = unit * 0.072f
-        val face = unit * 0.078f
+        val unit = portraitUnit(w, h)
+        val small = unit * 0.068f
+        val face = unit * 0.082f
         val trigger = triggerRadius(unit)
-        val triggerY = triggerRowPortrait(h, trigger)
+        val triggerY = h - unit * 1.09f
+        val main = h - unit * 0.74f
+        val lower = h - unit * 0.295f
+        val menu = h - unit * 1.29f
         placeTriggerPair(btnL1, btnL2, w, triggerY, trigger, leftSide = true)
         placeTriggerPair(btnR1, btnR2, w, triggerY, trigger, leftSide = false)
-        place(dpad, w * 0.26f, h * 0.28f, unit * 0.19f)
-        val fx = w * 0.74f
-        val fy = h * 0.28f
-        val off = unit * 0.138f
-        place(faceTop, fx, fy - off, face)
-        place(faceRight, fx + off, fy, face)
-        place(faceBottom, fx, fy + off, face)
-        place(faceLeft, fx - off, fy, face)
-        place(leftStick, w * 0.28f, h * 0.56f, unit * 0.155f)
-        place(rightStick, w * 0.72f, h * 0.56f, unit * 0.155f)
-        place(btnL3, w * 0.5f, h * 0.495f, small * 0.8f)
-        place(btnR3, w * 0.5f, h * 0.625f, small * 0.8f)
-        place(btnShare, w * 0.24f, h * 0.79f, small)
-        place(btnHome, w * 0.50f, h * 0.79f, small * 1.2f)
-        place(btnOptions, w * 0.76f, h * 0.79f, small)
-        placeGearTopCentre(w, h, small * 0.9f, clearOf = triggerY + trigger)
+        place(dpad, w * 0.245f, main, unit * 0.195f)
+        place(leftStick, w * 0.246f, lower, unit * 0.178f)
+        val fx = w * 0.745f
+        val off = unit * 0.146f
+        place(faceTop, fx, main - off, face)
+        place(faceRight, fx + off, main, face)
+        place(faceBottom, fx, main + off, face)
+        place(faceLeft, fx - off, main, face)
+        place(rightStick, w * 0.754f, lower, unit * 0.178f)
+        place(btnL3, w * 0.5f, lower - unit * 0.10f, small * 0.87f)
+        place(btnR3, w * 0.5f, lower + unit * 0.10f, small * 0.87f)
+        place(btnShare, w * 0.255f, menu, small)
+        place(btnHome, w * 0.50f, menu, small * 1.15f)
+        place(btnOptions, w * 0.745f, menu, small)
+        placeGearTopCentre(w, h, small * 0.9f)
     }
 
     private fun layoutPsLandscape(w: Float, h: Float) {
@@ -1334,34 +1331,32 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun layoutTouchPortrait(w: Float, h: Float) {
-        val unit = min(w, h * 0.46f)
+        val unit = portraitUnit(w, h)
         val small = unit * 0.075f
-        val slot = unit * 0.062f
-
+        val slot = unit * 0.066f
+        val actions = h - unit * 1.10f
+        val main = h - unit * 0.54f
+        val slotY = h - unit * 0.145f
         place(cameraSurface, w * 0.5f, h * 0.5f, max(w, h))
+        place(moveStick, w * 0.245f, main, unit * 0.202f)
+        place(touchSprint, w * 0.15f, main - unit * 0.33f, small)
 
-        place(moveStick, w * 0.24f, h * 0.76f, unit * 0.22f)
-        place(touchSprint, w * 0.10f, h * 0.56f, small)
+        place(touchFire, w * 0.81f, main, unit * 0.134f)
+        place(touchAim, w * 0.62f, main - unit * 0.25f, unit * 0.099f)
+        place(touchJump, w * 0.865f, main - unit * 0.30f, unit * 0.090f)
+        place(touchCrouch, w * 0.82f, main + unit * 0.29f, small)
+        place(touchUse, w * 0.54f, main + unit * 0.13f, unit * 0.08f)
+        place(touchSwap, w * 0.38f, main - unit * 0.29f, small)
 
-        place(touchFire, w * 0.80f, h * 0.78f, unit * 0.135f)
-        place(touchAim, w * 0.60f, h * 0.66f, unit * 0.10f)
-        place(touchJump, w * 0.895f, h * 0.60f, unit * 0.092f)
-        place(touchCrouch, w * 0.66f, h * 0.90f, small)
-        place(touchUse, w * 0.495f, h * 0.856f, unit * 0.085f)
-        place(touchSwap, w * 0.38f, h * 0.622f, small)
-
-        place(touchBuild, w * 0.88f, h * 0.17f, small)
-        place(touchEdit, w * 0.70f, h * 0.17f, small)
-        place(touchMark, w * 0.52f, h * 0.17f, small)
-        place(touchMenu, w * 0.34f, h * 0.17f, small)
-
-        val slotY = h - slot - dp(8f)
+        place(touchBuild, w * 0.83f, actions, small)
+        place(touchEdit, w * 0.61f, actions, small)
+        place(touchMark, w * 0.39f, actions, small)
+        place(touchMenu, w * 0.17f, actions, small)
         place(slot1, w * 0.13f, slotY, slot)
-        place(slot2, w * 0.27f, slotY, slot)
-        place(slot3, w * 0.41f, slotY, slot)
-        place(slot4, w * 0.55f, slotY, slot)
-
-        place(gear, w * 0.11f, h * 0.17f, small * 0.9f)
+        place(slot2, w * 0.30f, slotY, slot)
+        place(slot3, w * 0.47f, slotY, slot)
+        place(slot4, w * 0.64f, slotY, slot)
+        placeGearTopCentre(w, h, small * 0.9f)
     }
 
     // ----------------------------------------------------------- Xbox layouts
@@ -1369,29 +1364,31 @@ class ControllerView @JvmOverloads constructor(
     // the d-pad drops below it, mirrored by the face cluster and right stick.
 
     private fun layoutXboxPortrait(w: Float, h: Float) {
-        val unit = min(w, h * 0.46f)
-        val small = unit * 0.073f
-        val face = unit * 0.087f
+        val unit = portraitUnit(w, h)
+        val small = unit * 0.068f
+        val face = unit * 0.082f
         val trigger = triggerRadius(unit)
-        val triggerY = max(triggerRowPortrait(h, trigger), h * 0.105f)
+        val triggerY = h - unit * 1.09f
+        val main = h - unit * 0.74f
+        val lower = h - unit * 0.295f
+        val menu = h - unit * 1.29f
         placeTriggerPair(btnL2, btnL1, w, triggerY, trigger, leftSide = true)
         placeTriggerPair(btnR2, btnR1, w, triggerY, trigger, leftSide = false)
-        place(leftStick, w * 0.244f, h * 0.345f, unit * 0.20f)
-        val fx = w * 0.736f
-        val fy = h * 0.345f
+        place(leftStick, w * 0.24f, main, unit * 0.198f)
+        place(dpad, w * 0.246f, lower, unit * 0.178f)
+        val fx = w * 0.745f
         val off = unit * 0.146f
-        place(faceTop, fx, fy - off, face)
-        place(faceRight, fx + off, fy, face)
-        place(faceBottom, fx, fy + off, face)
-        place(faceLeft, fx - off, fy, face)
-        place(dpad, w * 0.238f, h * 0.595f, unit * 0.184f)
-        place(rightStick, w * 0.762f, h * 0.595f, unit * 0.19f)
-        place(btnL3, w * 0.5f, h * 0.53f, small * 0.84f)
-        place(btnR3, w * 0.5f, h * 0.66f, small * 0.84f)
-        place(btnShare, w * 0.265f, h * 0.832f, small)
-        place(btnHome, w * 0.50f, h * 0.832f, small * 1.43f)
-        place(btnOptions, w * 0.735f, h * 0.832f, small)
-        placeGearTopCentre(w, h, small * 0.85f, clearOf = triggerY + trigger * 0.78f)
+        place(faceTop, fx, main - off, face)
+        place(faceRight, fx + off, main, face)
+        place(faceBottom, fx, main + off, face)
+        place(faceLeft, fx - off, main, face)
+        place(rightStick, w * 0.754f, lower, unit * 0.178f)
+        place(btnL3, w * 0.5f, lower - unit * 0.10f, small * 0.87f)
+        place(btnR3, w * 0.5f, lower + unit * 0.10f, small * 0.87f)
+        place(btnShare, w * 0.255f, menu, small)
+        place(btnHome, w * 0.50f, menu, small * 1.15f)
+        place(btnOptions, w * 0.745f, menu, small)
+        placeGearTopCentre(w, h, small * 0.9f)
     }
 
     private fun layoutXboxLandscape(w: Float, h: Float) {
@@ -1425,25 +1422,26 @@ class ControllerView @JvmOverloads constructor(
     // ---------------------------------------------------------- SNES layouts
 
     private fun layoutSnesPortrait(w: Float, h: Float) {
-        val unit = min(w, h * 0.46f)
-        val small = unit * 0.076f
+        val unit = portraitUnit(w, h)
+        val small = unit * 0.075f
         val face = unit * 0.082f
         val trigger = triggerRadius(unit)
-        val triggerY = triggerRowPortrait(h, trigger)
+        val triggerY = h - unit * 0.93f
         placeSingleTrigger(btnL1, w, triggerY, trigger, leftSide = true)
         placeSingleTrigger(btnR1, w, triggerY, trigger, leftSide = false)
-        place(dpad, w * 0.26f, h * 0.30f, unit * 0.20f)
-        val fx = w * 0.74f
-        val fy = h * 0.30f
-        val off = unit * 0.145f
-        place(faceTop, fx, fy - off, face)
-        place(faceRight, fx + off, fy, face)
-        place(faceBottom, fx, fy + off, face)
-        place(faceLeft, fx - off, fy, face)
-        place(btnShare, w * 0.28f, h * 0.56f, small)
-        place(btnOptions, w * 0.72f, h * 0.56f, small)
-        place(btnHome, w * 0.50f, h * 0.70f, small)
-        placeGearTopCentre(w, h, small * 0.9f, clearOf = triggerY + trigger)
+        val main = h - unit * 0.56f
+        val menu = h - unit * 0.19f
+        place(dpad, w * 0.25f, main, unit * 0.20f)
+        val fx = w * 0.745f
+        val off = unit * 0.15f
+        place(faceTop, fx, main - off, face)
+        place(faceRight, fx + off, main, face)
+        place(faceBottom, fx, main + off, face)
+        place(faceLeft, fx - off, main, face)
+        place(btnShare, w * 0.255f, menu, small)
+        place(btnOptions, w * 0.745f, menu, small)
+        place(btnHome, w * 0.50f, menu, small)
+        placeGearTopCentre(w, h, small * 0.9f)
     }
 
     private fun layoutSnesLandscape(w: Float, h: Float) {
@@ -1471,16 +1469,17 @@ class ControllerView @JvmOverloads constructor(
     // ------------------------------------------------- NES / Game Boy layouts
 
     private fun layoutRetroPortrait(w: Float, h: Float) {
-        val unit = min(w, h * 0.46f)
-        val small = unit * 0.08f
-        val face = unit * 0.105f
-        place(dpad, w * 0.26f, h * 0.32f, unit * 0.20f)
-        // A high on the right, B lower-left of it — Game Boy diagonal.
-        place(faceRight, w * 0.82f, h * 0.27f, face)
-        place(faceBottom, w * 0.62f, h * 0.38f, face)
-        place(btnShare, w * 0.28f, h * 0.58f, small)
-        place(btnOptions, w * 0.72f, h * 0.58f, small)
-        place(btnHome, w * 0.50f, h * 0.71f, small)
+        val unit = portraitUnit(w, h)
+        val small = unit * 0.078f
+        val face = unit * 0.106f
+        val main = h - unit * 0.53f
+        val menu = h - unit * 0.18f
+        place(dpad, w * 0.25f, main, unit * 0.20f)
+        place(faceRight, w * 0.84f, main - unit * 0.075f, face)
+        place(faceBottom, w * 0.625f, main + unit * 0.075f, face)
+        place(btnShare, w * 0.255f, menu, small)
+        place(btnOptions, w * 0.745f, menu, small)
+        place(btnHome, w * 0.50f, menu, small)
         placeGearTopCentre(w, h, small * 0.9f)
     }
 

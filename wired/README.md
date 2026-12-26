@@ -12,7 +12,7 @@
 
 ## 第一次使用
 
-1. 在手机安装本分支的 **PocketPad 2.14.0**。在电脑将 **PocketPad-USB-2.14.0-Windows-x64.zip** 完整解压到新文件夹，保留其中的 `PocketPad-USB.exe` 和 `ViGEmClient.dll`。
+1. 在手机安装本分支的 **PocketPad 2.15.0**。在电脑将 **PocketPad-USB-2.15.0-Windows-x64.zip** 完整解压到新文件夹，保留其中的 `PocketPad-USB.exe` 和 `ViGEmClient.dll`。
 2. 从 [Google 官方页面](https://developer.android.com/tools/releases/platform-tools) 下载 Windows 版 SDK Platform-Tools。解压后，将整个 `platform-tools` 文件夹放在 `PocketPad-USB.exe` 旁边。这是电脑和手机通过 USB 调试通信使用的 ADB 工具。电脑已能运行 `adb` 时可跳过。
 3. 先按下方说明测试数据。若你已了解驱动停更情况、希望让游戏识别虚拟手柄并且电脑尚未安装驱动，请从 [ViGEmBus 官方发布页](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) 查看驱动和安装说明。接收器里附带的是客户端库，系统驱动需要另行安装。
 4. 手机打开「设置 → 关于手机」，连续点七次「版本号」开启开发者选项，再到开发者选项开启「USB 调试」。各品牌菜单位置可能不同。请用能传数据的线接到电脑，核对调试授权提示。一次只连接一台安卓设备。

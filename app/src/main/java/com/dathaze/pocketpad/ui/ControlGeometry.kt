@@ -169,27 +169,23 @@ object ControlGeometry {
     /** How far the finger slides, in multiples of the button's radius, to ease a trigger off. */
     const val TRIGGER_TRAVEL = 2.5f
 
-    /**
-     * The analog value for a trigger whose finger has slid [dragY] pixels from where it landed.
-     *
-     * Pressing gives full scale, so a tap or a hold behaves exactly as it always has — the
-     * common case is untouched. Sliding *upward*, away from the button, eases the trigger off
-     * toward zero, which is the only way to feather a throttle on a flat screen. Sliding back
-     * down returns to full.
-     */
+    const val PULL_TRAVEL = 3.8f
+
+    /** Pull mode starts at rest. Tap mode starts at full pressure and eases off upwards. */
     fun triggerValue(
         dragY: Float, radius: Float,
-        racing: Boolean = false, sensitivity: Int = 100, deadZone: Int = 0,
+        pull: Boolean = false, sensitivity: Int = 100, deadZone: Int = 0,
         available: Float = Float.MAX_VALUE
     ): Int {
-        // Near an edge the nominal travel can extend off-screen.
-        val travel = minOf(radius * TRIGGER_TRAVEL, available)
-        if (travel <= 0f) return if (racing) 0 else 255
-        val progress = (if (racing) dragY else -dragY) / travel
+        val travel = minOf(radius * (if (pull) PULL_TRAVEL else TRIGGER_TRAVEL), available)
+        if (travel <= 0f) return if (pull) 0 else 255
+        val progress = (if (pull) dragY else -dragY) / travel
         val dead = deadZone.coerceIn(0, 30) / 100f
-        val offset = ((progress - dead) / (1f - dead)).coerceIn(0f, 1f)
-        val scaled = response(offset, sensitivity.coerceIn(50, 200) / 100f)
-        return Math.round(255f * (if (racing) scaled else 1f - scaled)).coerceIn(0, 255)
+        val t = ((progress - dead) / (1f - dead)).coerceIn(0f, 1f)
+        // Blend smoothstep with linear travel so both ends stay precise without going flat.
+        val shaped = if (pull) t * (0.45f + 0.55f * t * (3f - 2f * t)) else t
+        val scaled = response(shaped, sensitivity.coerceIn(50, 200) / 100f)
+        return Math.round(255f * (if (pull) scaled else 1f - scaled)).coerceIn(0, 255)
     }
 
     /** Separate press and release thresholds avoid rapid repeats near the switching point. */

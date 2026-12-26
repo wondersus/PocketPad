@@ -125,7 +125,7 @@ internal class PadControls(context: Context, var colors: PadPalette) {
 
     fun shoulder(
         canvas: Canvas, x: Float, y: Float, radius: Float, pressure: Float,
-        label: String, leftCap: Boolean, trigger: Boolean, pill: Boolean, level: Float
+        label: String, leftCap: Boolean, trigger: Boolean, pill: Boolean, level: Float, travel: Float
     ) = canvas.withTranslation(x, y) {
         val r = radius * (1f - pressure * 0.07f)
         val hw = r * ControlGeometry.PILL_HALF_WIDTH
@@ -146,6 +146,10 @@ internal class PadControls(context: Context, var colors: PadPalette) {
         val fg = if (trigger && !colors.monochrome) colors.onSecondary else colors.text
         val face = if (pressure > 0.4f) colors.primary else base
         val text = if (pressure > 0.4f) colors.onPrimary else fg
+        if (travel > 0f) {
+            drawPath(shape, solid(colors.raised))
+            translate(0f, travel)
+        }
         drawPath(shape, solid(face))
         legend(label, r * 0.73f, hw * 1.58f, text, if (trigger) -r * 0.085f else 0f)
         if (trigger) meter(this, r, level, text, r * 0.407f)

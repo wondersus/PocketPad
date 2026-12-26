@@ -306,8 +306,8 @@ class TuningDialog(
                 hint(R.string.stick_hint)
             }
             2 -> {
-                add(toggle(R.string.tuning_race, tuning.racingTriggers) {
-                    save(tuning.copy(racingTriggers = it))
+                add(toggle(R.string.tuning_race, tuning.analogTriggers) {
+                    save(tuning.copy(analogTriggers = it))
                 }, first = true)
                 add(slider(R.string.tuning_gain, 50..200, tuning.triggerSensitivity) {
                     save(tuning.copy(triggerSensitivity = it))
@@ -368,7 +368,7 @@ class TuningDialog(
             0 -> tuning.copy(leftDeadZone = d.leftDeadZone, leftSensitivity = d.leftSensitivity, leftCurve = d.leftCurve)
             1 -> tuning.copy(rightDeadZone = d.rightDeadZone, rightSensitivity = d.rightSensitivity, rightCurve = d.rightCurve)
             2 -> tuning.copy(triggerSensitivity = d.triggerSensitivity, triggerDeadZone = d.triggerDeadZone,
-                racingTriggers = d.racingTriggers)
+                analogTriggers = d.analogTriggers)
             else -> {
                 prefs.edit { remove(AUTO); remove(BACKGROUND); remove(SCREEN); remove(LANDSCAPE) }
                 tuning.copy(opacity = d.opacity)

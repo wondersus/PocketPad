@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.14.0 belong to this fork.
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.15.0 belong to this fork.
 
 Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
 
@@ -10,9 +10,19 @@ Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compat
 
 ![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/gamepad.png)
 
-## 2.14.0 preview
+## 2.15.0 preview
 
-[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-2.14.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-USB-2.14.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0)
+[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-2.15.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.15.0/PocketPad-USB-2.15.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.15.0)
+
+**Racing mode** lives under **Pad → Tuning → Triggers**. Hold LT or RT, pull down to add pressure and slide back up to ease off. The response curve gives you finer control near zero and full throttle. The two triggers work independently. Their caps move just a little, and the bars show the actual output. Releasing a finger immediately sends zero while the cap springs back.
+
+The default is full pressure on tap. Upgrading keeps the existing switch. The touch shooter layout always uses tap-to-fire.
+
+**Portrait grip** moves the main controls of all six default layouts closer to your thumbs and leaves room for navigation gestures. Disable **Prefer landscape** under **Pad → Tuning → General** and hold your phone upright. Saved custom positions still take priority.
+
+<img src="docs/screenshots/portrait-trigger.png" width="202" alt="Portrait mode in Pure Black, with RT pulled halfway">
+
+[Scan to install the Android APK](docs/qr/v2.15.0/PocketPad-2.15.0.apk-QR.png) · [All four QR codes](docs/qr/v2.15.0)
 
 Select **Style → Pure Black** for a true black background and grayscale controls. Your previous background stays available when you switch back.
 
@@ -55,6 +65,7 @@ Background mode can keep the Bluetooth link active while the screen is off. Andr
 
 ## What we tested
 
+- In 2.15.0, **548 unit tests** passed in each Android build, with **8 device tests** on Android 13. We checked independent trigger travel, six portrait layouts at seven window sizes, multitouch, app resume, Pure Black and USB reports. On the signed build, simulated gestures sent progressive LT and RT values over USB to a Mac, reaching 255 and returning to zero on release.
 - In 2.14.0, **546 unit tests** passed in each Android build. Six layouts passed the grayscale rendering check. Eight receiver tests passed, including a USB integration test.
 - In 2.13.0, **541 unit tests** passed in both debug and release builds.
 - **Three device tests** passed on an Android 13 phone, covering five-finger input in portrait and landscape, simultaneous stick rotation and recovery after returning from the background.

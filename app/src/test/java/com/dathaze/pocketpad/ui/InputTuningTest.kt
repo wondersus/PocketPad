@@ -84,6 +84,46 @@ class InputTuningTest {
     }
 
     @Test
+    fun pullHasFineControlAtBothEndsAndNoJumpAtTheDeadZone() {
+        val travel = 40f * ControlGeometry.PULL_TRAVEL
+        fun pull(fraction: Float) = geometry.triggerValue(travel * fraction, 40f, true, deadZone = 4)
+        assertEquals(0, pull(-1f))
+        assertEquals(0, pull(.04f))
+        assertTrue(pull(.28f) in 45..55)
+        assertTrue(pull(.52f) in 127..128)
+        assertTrue(pull(.76f) in 200..210)
+        assertEquals(255, pull(1f))
+        assertEquals(255, pull(2f))
+        for (gain in listOf(50, 100, 200)) {
+            val values = (0..1000).map { geometry.triggerValue(travel * it / 1000f, 40f, true, gain, 4) }
+            assertEquals((0..255).toList(), values.distinct())
+            assertEquals(values.sorted(), values)
+        }
+    }
+
+    @Test
+    fun triggerAnimationIsDampedBoundedAndStopsRequestingFrames() {
+        val key = TriggerMotion()
+        assertTrue(key.step(1f, 1000L, true) in 0.1f..0.8f)
+        assertTrue(key.moving)
+        var previous = 0f
+        for (time in 1016L..1208L step 16) {
+            val position = key.step(1f, time, true)
+            assertTrue(position in previous..1f)
+            previous = position
+        }
+        assertEquals(1f, previous, 0f)
+        assertFalse(key.moving)
+        assertTrue(key.step(0f, 1800L, true) in 0.4f..0.95f)
+        for (time in 1816L..2040L step 16) previous = key.step(0f, time, true)
+        assertEquals(0f, previous, 0f)
+        assertFalse(key.moving)
+        assertEquals(1f, key.step(1f, 2056L, false), 0f)
+        assertEquals(0f, key.step(0f, 2072L, false), 0f)
+        assertFalse(key.moving)
+    }
+
+    @Test
     fun digitalTriggerDoesNotBounceAtThePressThreshold() {
         assertFalse(geometry.triggerPressed(0, false))
         assertTrue(geometry.triggerPressed(51, false))
@@ -110,6 +150,9 @@ class InputTuningTest {
             }
         }
         assertEquals(InputTuning(), InputTuning.load(prefs))
+        assertFalse(InputTuning.load(prefs).analogTriggers)
+        saved["trigger.racing"] = true
+        assertTrue(InputTuning.load(prefs).analogTriggers)
         val custom = InputTuning(9, 17, 85, 115, 180, 95, 170, 16, true, 44)
         custom.save(prefs)
         assertEquals(custom, InputTuning.load(prefs))

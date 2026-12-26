@@ -67,7 +67,11 @@ class ControllerTouchTest {
 
     @Test fun portraitMultitouch() = exercise(landscape = false)
 
-    private fun exercise(landscape: Boolean) {
+    @Test fun landscapeIndependentTriggers() = exercise(landscape = true, triggersOnly = true)
+
+    @Test fun portraitIndependentTriggers() = exercise(landscape = false, triggersOnly = true)
+
+    private fun exercise(landscape: Boolean, triggersOnly: Boolean = false) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             var original = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             scenario.onActivity { activity ->
@@ -84,7 +88,7 @@ class ControllerTouchTest {
                         if (pad.isLaidOut && !pad.isLayoutRequested && pad.hasWindowFocus() &&
                             (pad.width > pad.height) == landscape
                         ) {
-                            testPad(pad)
+                            testPad(pad, triggersOnly)
                             tested = true
                         }
                     }
@@ -98,7 +102,7 @@ class ControllerTouchTest {
         }
     }
 
-    private fun testPad(pad: ControllerView) {
+    private fun testPad(pad: ControllerView, triggersOnly: Boolean) {
         val oldListener = pad.listener
         val oldSkin = pad.skin
         val oldTuning = pad.tuning
@@ -120,6 +124,10 @@ class ControllerTouchTest {
             pad.tuning = InputTuning()
             val state = pad.touchState
             val input = Fingers(pad)
+            if (triggersOnly) {
+                testTriggers(pad, input) { sent }
+                return
+            }
             val left = input.onControl("lstick", 11)
             val right = input.onControl("rstick", 2)
             val a = input.onControl("fbottom", 19)
@@ -176,12 +184,12 @@ class ControllerTouchTest {
                 assertArrayEquals(GamepadState().toReport(), state.toReport())
             }
 
-            pad.tuning = InputTuning(racingTriggers = true)
+            pad.tuning = InputTuning(analogTriggers = true)
             input.down(lt)
             input.down(rt)
             assertArrayEquals(GamepadState().toReport(), state.toReport())
-            input.move(lt.copy(y = lt.y + lt.radius), rt.copy(y = rt.y + 3f * rt.radius))
-            assertTrue(state.lt in 1..200)
+            input.move(input.pull(lt, .5f), input.pull(rt, 1f))
+            assertTrue(state.lt in 115..130)
             assertEquals(255, state.rt)
             assertTrue(state.isPressed(HidConstants.BTN_L2))
             assertTrue(state.isPressed(HidConstants.BTN_R2))
@@ -210,6 +218,76 @@ class ControllerTouchTest {
         }
     }
 
+    private fun testTriggers(pad: ControllerView, input: Fingers, reports: () -> Int) {
+        val state = pad.touchState
+        val lt = input.onControl("l2", 17)
+        val rt = input.onControl("r2", 3)
+        fun Finger.pull(fraction: Float) = input.pull(this, fraction)
+        val rest = 0..0
+        val half = 115..130
+        val full = 255..255
+        fun expect(left: IntRange, right: IntRange) {
+            assertTrue("LT expected $left, got ${state.lt}", state.lt in left)
+            assertTrue("RT expected $right, got ${state.rt}", state.rt in right)
+            assertEquals("LT button", left != rest, state.isPressed(HidConstants.BTN_L2))
+            assertEquals("RT button", right != rest, state.isPressed(HidConstants.BTN_R2))
+            if (left == rest && right == rest) {
+                assertArrayEquals(GamepadState().toReport(), state.toReport())
+            }
+        }
+
+        // The default is still instant full travel without a drag.
+        input.down(lt)
+        expect(full, rest)
+        input.down(rt)
+        expect(full, full)
+        input.lift(lt)
+        expect(rest, full)
+        input.lift(rt)
+        expect(rest, rest)
+
+        pad.tuning = InputTuning(analogTriggers = true)
+        input.down(lt)
+        input.down(rt)
+        expect(rest, rest)
+        // Reordering pointer indices must not swap sides. Small motion stays in the dead zone.
+        input.move(rt.pull(.02f), lt.pull(.5f))
+        expect(half, rest)
+        input.move(lt.pull(.5f), rt.pull(1f))
+        expect(half, full)
+        val before = reports()
+        input.move(rt.pull(.5f), lt.pull(1f))
+        assertEquals("single report for two moving fingers", before + 1, reports())
+        expect(full, half)
+        val rightHeld = state.rt
+        input.move(rt.pull(.5f), lt.pull(.33f))
+        expect(60..73, half)
+        assertEquals(rightHeld, state.rt)
+        input.move(rt.pull(.5f), lt)
+        expect(rest, half)
+        input.move(rt.pull(.5f), lt.pull(1f))
+        input.lift(lt)
+        expect(rest, half)
+        assertEquals(rightHeld, state.rt)
+        input.move(rt.pull(1f))
+        expect(rest, full)
+        input.lift(rt)
+        expect(rest, rest)
+
+        // Release in the other order, re-grip RT, then lose the whole gesture.
+        input.down(rt)
+        input.down(lt)
+        input.move(lt.pull(1f), rt.pull(.5f))
+        expect(full, half)
+        input.lift(rt)
+        expect(full, rest)
+        input.down(rt)
+        input.move(rt.pull(1f), lt.pull(1f))
+        expect(full, full)
+        input.cancel()
+        expect(rest, rest)
+    }
+
     private data class Finger(val id: Int, val x: Float, val y: Float, val radius: Float)
 
     private class Fingers(private val pad: ControllerView) {
@@ -226,6 +304,14 @@ class ControllerTouchTest {
                 isAccessible = true
             }.invoke(control) as Float
             return Finger(id, read("getCx"), read("getCy"), read("getRadius"))
+        }
+
+        fun pull(point: Finger, fraction: Float): Finger {
+            // Use the actual button size and available space, including user-edited positions.
+            val density = pad.resources.displayMetrics.density
+            val room = (pad.height - point.y - 4f * density).coerceAtLeast(12f * density)
+            val travel = minOf(ControlGeometry.PULL_TRAVEL * point.radius, room)
+            return point.copy(y = point.y + fraction * travel)
         }
 
         fun down(point: Finger) {
