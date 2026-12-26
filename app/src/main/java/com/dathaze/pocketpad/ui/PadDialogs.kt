@@ -100,8 +100,7 @@ object PadDialogs {
             window.setDimAmount(.52f)
             val root = activity.window.decorView
             fun fit() {
-                val available = dp(activity.resources.configuration.screenWidthDp - 32)
-                val width = available.coerceIn(dp(200), dp(524))
+                val width = dp((activity.panelSpace().width - 32).coerceIn(1, 524))
                 if (window.attributes.width != width) window.setLayout(width, WRAP_CONTENT)
             }
             fit()

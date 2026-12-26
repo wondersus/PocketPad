@@ -73,6 +73,15 @@ class MainActivity : AppCompatActivity(),
 
     private lateinit var controllerView: ControllerView
     private lateinit var statusView: TextView
+    private lateinit var gripBar: android.view.View
+    private lateinit var rotateGrip: android.widget.ImageButton
+    private val portraitGrip get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    private val checkGrip = Runnable {
+        if ((requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) != portraitGrip) {
+            Toast.makeText(this, R.string.grip_unavailable, Toast.LENGTH_SHORT).show()
+            tuningDialog?.resize()
+        }
+    }
     private lateinit var editBar: android.widget.LinearLayout
     private lateinit var sizeLabel: android.widget.TextView
     private lateinit var sizeSlider: android.widget.SeekBar
@@ -139,6 +148,9 @@ class MainActivity : AppCompatActivity(),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean(PORTRAIT_GRIP) == true) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -148,6 +160,9 @@ class MainActivity : AppCompatActivity(),
 
         controllerView = findViewById(R.id.controller)
         statusView = findViewById(R.id.status)
+        gripBar = findViewById(R.id.gripBar)
+        rotateGrip = findViewById(R.id.rotateGrip)
+        rotateGrip.silentAction { setPortraitGrip(!portraitGrip) }
         editBar = findViewById(R.id.editBar)
         sizeLabel = findViewById(R.id.sizeLabel)
         sizeSlider = findViewById(R.id.sizeSlider)
@@ -258,6 +273,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(USB_MODE, usbMode)
+        outState.putBoolean(PORTRAIT_GRIP, portraitGrip)
         settingsSheet.currentPage()?.let { outState.putString(SETTINGS_PAGE, it) }
         super.onSaveInstanceState(outState)
     }
@@ -330,6 +346,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onDestroy() {
         super.onDestroy()
+        mainHandler.removeCallbacks(checkGrip)
         // Guarded so a failure during onCreate can't turn into a second crash.
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.unregisterInputDeviceListener(inputDeviceListener)
@@ -357,14 +374,15 @@ class MainActivity : AppCompatActivity(),
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         // Keep the status pill clear of the camera cutout.
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(statusView) { view, insets ->
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(gripBar) { view, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             view.translationY = safe.top.toFloat()
             val available = (resources.displayMetrics.widthPixels - 2 * maxOf(safe.left, safe.right)).coerceAtLeast(1)
-            val fraction = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) .42f else .84f
-            statusView.maxWidth = minOf((226 * resources.displayMetrics.density).roundToInt(), (available * fraction).roundToInt())
+            val density = resources.displayMetrics.density
+            val room = if (portraitGrip) available * .90f else available * .41f
+            statusView.maxWidth = (room - 48f * density).coerceIn(54f * density, 226f * density).roundToInt()
             insets
         }
     }
@@ -509,10 +527,6 @@ class MainActivity : AppCompatActivity(),
         controllerView.tuning = InputTuning.load(prefs)
         hidManager.autoReconnect = prefs.getBoolean(TuningDialog.AUTO, true)
         session.setBackground(prefs.getBoolean(TuningDialog.BACKGROUND, true))
-        val orientation = if (prefs.getBoolean(TuningDialog.LANDSCAPE, true)) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-        if (requestedOrientation != orientation) requestedOrientation = orientation
         if (prefs.getBoolean(TuningDialog.SCREEN, true)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
@@ -549,11 +563,37 @@ class MainActivity : AppCompatActivity(),
             icon?.setTint(color)
             setCompoundDrawablesRelative(icon, null, null, null)
         }
+        rotateGrip.background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(androidx.core.graphics.ColorUtils.setAlphaComponent(theme.primary, 55)),
+            android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(theme.raised)
+            }, (6 * density).roundToInt()), null
+        )
+        rotateGrip.setColorFilter(theme.primary)
+        styleGrip()
+    }
+
+    private fun styleGrip() {
+        val label = if (portraitGrip) R.string.grip_landscape else R.string.grip_portrait
+        rotateGrip.contentDescription = getString(label)
+        rotateGrip.tooltipText = getString(label)
+        rotateGrip.rotation = if (portraitGrip) 90f else 0f
+    }
+
+    private fun setPortraitGrip(portrait: Boolean) {
+        if (portrait == portraitGrip) return
+        controllerView.cancelTouches()
+        requestedOrientation = if (portrait) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        mainHandler.removeCallbacks(checkGrip)
+        mainHandler.postDelayed(checkGrip, 1200L)
     }
 
     private fun showTuning() {
         tuningDialog?.dismiss()
-        tuningDialog = TuningDialog(this, getPreferences(MODE_PRIVATE), ::applyTuning, ::onOpenSettings).also { it.show() }
+        tuningDialog = TuningDialog(this, getPreferences(MODE_PRIVATE), ::applyTuning,
+            ::onOpenSettings, { portraitGrip }, ::setPortraitGrip).also { it.show() }
     }
 
     /**
@@ -580,6 +620,9 @@ class MainActivity : AppCompatActivity(),
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!::rotateGrip.isInitialized) return
+        styleGrip()
+        androidx.core.view.ViewCompat.requestApplyInsets(gripBar)
         tuningDialog?.resize()
         layoutPicker?.resize()
         hapticPanel?.resize()
@@ -599,6 +642,9 @@ class MainActivity : AppCompatActivity(),
     private val settingsSheet by lazy { SettingsSheet(this) }
 
     private val settingsHost = object : SettingsSheet.Host {
+        override fun portrait() = portraitGrip
+        override fun onRotateGrip() = setPortraitGrip(!portraitGrip)
+
         /**
          * Only ever the device the HID profile reports as connected right now.
          *
@@ -851,12 +897,12 @@ class MainActivity : AppCompatActivity(),
         showSelection(null, ControlScale.DEFAULT)
         sizeSection.visibility = android.view.View.VISIBLE
         editBar.visibility = android.view.View.VISIBLE
-        statusView.visibility = android.view.View.GONE
+        gripBar.visibility = android.view.View.GONE
     }
 
     private fun finishLayoutEdit() {
         editBar.visibility = android.view.View.GONE
-        statusView.visibility = android.view.View.VISIBLE
+        gripBar.visibility = android.view.View.VISIBLE
     }
 
     // ---------------------------------------------------- background picture
@@ -968,7 +1014,7 @@ class MainActivity : AppCompatActivity(),
         sizeSection.visibility = android.view.View.GONE
         moveEditPanelAwayFrom(ControllerView.NO_SELECTION)
         editBar.visibility = android.view.View.VISIBLE
-        statusView.visibility = android.view.View.GONE
+        gripBar.visibility = android.view.View.GONE
         Toast.makeText(this, R.string.bg_hint, Toast.LENGTH_LONG).show()
     }
 
@@ -1604,6 +1650,7 @@ class MainActivity : AppCompatActivity(),
         const val PREF_SKIN = "controller_skin"
         const val PREF_HAPTICS = "haptics_level"
         const val PREF_STOPS = "haptics_stops"
+        const val PORTRAIT_GRIP = "portrait_grip"
         const val SETTINGS_PAGE = "open_settings_page"
     }
 }

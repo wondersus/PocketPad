@@ -4,7 +4,7 @@
     <string name="pad_running">PocketPad 手柄服务已开启</string>
     <string name="pad_running_detail">点此返回手柄。后台长时间未连接时会自动停止。</string>
     <string name="background_denied">系统未允许后台运行，请保持手柄界面打开。</string>
-    <string name="version_details">PocketPad  2.15.0  ·  本地版\n\n默认使用标准蓝牙手柄模式。只支持 Xbox 专用输入方式（XInput）的游戏可能无法识别。\n\n本版独立安装，不联网检查更新。基于 Dathaze20 的 PocketPad 2.10.0 修改，沿用 MIT 许可。\n\nGoogle Sans 由 Google Sans 项目作者设计，以 SIL OFL 1.1 许可使用。</string>
+    <string name="version_details">PocketPad  2.16.0  ·  本地版\n\n默认使用标准蓝牙手柄模式。只支持 Xbox 专用输入方式（XInput）的游戏可能无法识别。\n\n本版独立安装，不联网检查更新。基于 Dathaze20 的 PocketPad 2.10.0 修改，沿用 MIT 许可。\n\nGoogle Sans 由 Google Sans 项目作者设计，以 SIL OFL 1.1 许可使用。</string>
     <string name="tuning_back">返回设置</string>
     <string name="tab_left">左摇杆</string>
     <string name="tab_right">右摇杆</string>
@@ -19,7 +19,7 @@
     <string name="tuning_trigger_hint">开启线性扳机后，按住 LT 或 RT 下拉加力，往回推减力。关闭时点按即满力。触屏射击仍用点按。</string>
     <string name="tuning_reconnect">断线自动重连</string>
     <string name="tuning_background">后台保持连接</string>
-    <string name="tuning_landscape">优先横屏握持</string>
+    <string name="tuning_landscape">竖屏握持</string>
     <string name="tuning_screen">手柄界面常亮</string>
     <string name="tuning_opacity">控件不透明度</string>
     <string name="tuning_percent">%1$d%%</string>

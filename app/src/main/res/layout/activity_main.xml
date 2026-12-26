@@ -145,27 +145,43 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/status"
+    <LinearLayout
+        android:id="@+id/gripBar"
         android:layout_width="wrap_content"
-        android:layout_height="34dp"
+        android:layout_height="46dp"
+        android:baselineAligned="false"
         android:layout_gravity="center_horizontal|top"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/status_pill"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp"
-        android:textColor="@color/pp_text_dim"
-        android:textSize="15sp"
-        android:minHeight="32dp"
-        android:drawablePadding="6dp"
-        android:gravity="center"
-        android:maxWidth="255dp"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:text="@string/status_idle" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/status_pill"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:textColor="@color/pp_text_dim"
+            android:textSize="15sp"
+            android:minHeight="32dp"
+            android:drawablePadding="6dp"
+            android:gravity="center"
+            android:maxWidth="255dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:text="@string/status_idle" />
+
+        <ImageButton
+            android:id="@+id/rotateGrip"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:padding="11dp"
+            android:scaleType="centerInside"
+            android:contentDescription="@string/grip_portrait"
+            android:src="@drawable/ic_pp_rotate" />
+    </LinearLayout>
 
 </FrameLayout>

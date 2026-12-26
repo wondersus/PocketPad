@@ -3,14 +3,18 @@ package com.dathaze.pocketpad.ui
 /** Sizing is in dp. Let the two panes scroll independently instead of shrinking text. */
 internal object SettingsColumns {
     data class Panel(val wide: Boolean, val width: Int, val height: Int, val rail: Int) {
-        val content: Int get() = width - if (wide) rail + 48 else 24
+        val compact get() = height < 366 || width < 332
+        val edge get() = if (compact) 8 else if (wide) 16 else 12
+        val gap get() = if (compact) 8 else if (wide) 16 else 12
+        val content get() = (width - 2 * edge - if (wide) rail + gap else 0).coerceAtLeast(1)
     }
 
     fun panel(width: Int, height: Int, columns: Int, scale: Float): Panel {
-        val wide = columns > 1 && width >= 600
-        val w = (width - if (wide) 28 else 18).coerceIn(1, if (wide) 920 else 584)
-        val h = (height - 20).coerceIn(1, if (wide) 556 else 620)
-        val rail = if (wide) (w * .25f).toInt().coerceIn(154, if (scale > 1.2f) 246 else 216) else 0
+        val wide = width >= 760 || (columns > 1 && width >= 520)
+        val w = (width - 16).coerceIn(1, if (wide) 944 else 584)
+        val growth = ((scale - 1f).coerceIn(0f, 1f) * 180).toInt()
+        val h = (height - 16).coerceIn(1, (if (wide) 500 else 590) + growth)
+        val rail = if (wide) (w * .24f).toInt().coerceIn(124, if (scale > 1.2f) 246 else 204) else 0
         return Panel(wide, w, h, rail)
     }
 

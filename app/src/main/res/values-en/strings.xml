@@ -124,6 +124,11 @@
     <string name="update_close">Close</string>
     <string name="update_hide">Hide</string>
 
+    <string name="grip_portrait">Switch to portrait</string>
+    <string name="grip_landscape">Switch to landscape</string>
+    <string name="grip_portrait_short">Portrait</string>
+    <string name="grip_landscape_short">Landscape</string>
+    <string name="grip_unavailable">This window cannot rotate. The controls fit the available space.</string>
     <string name="sheet_done">Done</string>
     <string name="sheet_status_connected">Connected · %1$s</string>
     <string name="sheet_status_connected_short">Connected</string>

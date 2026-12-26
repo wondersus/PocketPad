@@ -4,7 +4,7 @@
     <string name="pad_running">PocketPad is running</string>
     <string name="pad_running_detail">Tap to return to your gamepad. PocketPad stops after a while if no device is connected in the background.</string>
     <string name="background_denied">Android blocked background access. Keep the gamepad screen open.</string>
-    <string name="version_details">PocketPad 2.15.0 · Local build\n\nPocketPad uses standard Bluetooth gamepad mode by default. Games that only support Xbox input (XInput) may not recognize it.\n\nThis build installs separately and doesn’t check for updates. Based on PocketPad 2.10.0 by Dathaze20, under the MIT License.\n\nGoogle Sans is by the Google Sans Project Authors and licensed under the SIL Open Font License 1.1.</string>
+    <string name="version_details">PocketPad 2.16.0 · Local build\n\nPocketPad uses standard Bluetooth gamepad mode by default. Games that only support Xbox input (XInput) may not recognize it.\n\nThis build installs separately and doesn’t check for updates. Based on PocketPad 2.10.0 by Dathaze20, under the MIT License.\n\nGoogle Sans is by the Google Sans Project Authors and licensed under the SIL Open Font License 1.1.</string>
     <string name="tuning_back">Back to settings</string>
     <string name="tab_left">Left stick</string>
     <string name="tab_right">Right stick</string>
@@ -19,7 +19,7 @@
     <string name="tuning_trigger_hint">Pull LT or RT down for analog pressure, then slide up to ease off. Turn off for full power on tap. Shooter controls stay tap-to-fire.</string>
     <string name="tuning_reconnect">Auto reconnect</string>
     <string name="tuning_background">Background connection</string>
-    <string name="tuning_landscape">Prefer landscape</string>
+    <string name="tuning_landscape">Portrait grip</string>
     <string name="tuning_screen">Keep screen on</string>
     <string name="tuning_opacity">Control opacity</string>
     <string name="tuning_percent">%1$d%%</string>

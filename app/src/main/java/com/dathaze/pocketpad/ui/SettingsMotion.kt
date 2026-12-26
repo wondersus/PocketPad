@@ -69,7 +69,7 @@ class SectionTabs(context: Context, attrs: AttributeSet) : LinearLayout(context,
                 val tab = getChildAt(i) as TextView
                 val ink = if (i == nearest) colors.onPrimary else colors.muted
                 tab.setTextColor(ink)
-                tab.compoundDrawablesRelative[0]?.setTint(ink)
+                tab.compoundDrawablesRelative.forEach { it?.setTint(ink) }
             }
         }
         invalidate()

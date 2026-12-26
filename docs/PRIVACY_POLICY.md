@@ -1,6 +1,6 @@
 # 权限与本地数据
 
-适用于 [wondersus/PocketPad](https://github.com/wondersus/PocketPad) 2.13.0 至 2.15.0，包名为 `com.dathaze.pocketpad.local`。[English](#english)
+适用于 [wondersus/PocketPad](https://github.com/wondersus/PocketPad) 2.13.0 至 2.16.0，包名为 `com.dathaze.pocketpad.local`。[English](#english)
 
 - **蓝牙与附近设备** 用于发现、配对和连接。操作手柄时，手机将按键、方向和摇杆等输入通过蓝牙发送至所连接的设备。启用键盘映射后也可发送相应的按键事件。请核对配对码，只连接你信任的设备。
 - **保存的设置** 包括布局、手感、语言、主题、反馈偏好和上次成功连接的设备标识。应用在手机上保存这些信息以便下次使用。系统另行管理蓝牙配对记录。
@@ -13,7 +13,7 @@
 
 ## English
 
-This notice covers the signed wondersus build of PocketPad 2.13.0 through 2.15.0.
+This notice covers the signed wondersus build of PocketPad 2.13.0 through 2.16.0.
 
 - Bluetooth permissions allow discovery, pairing and delivery of controller reports to the connected host. Optional keyboard mapping sends corresponding key events. Pair only with devices you trust.
 - The phone stores preferences, layouts, tuning, appearance, language, feedback settings and the last successful host identifier. Android manages Bluetooth bonds separately.

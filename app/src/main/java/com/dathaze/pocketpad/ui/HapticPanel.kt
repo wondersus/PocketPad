@@ -66,13 +66,36 @@ internal class HapticPanel(
     private fun render() {
         options.clear()
         volumes.clear()
-        val config = activity.resources.configuration
-        val wide = config.screenWidthDp >= 680 && config.screenWidthDp > config.screenHeightDp
-        val width = minOf(config.screenWidthDp - 22, if (wide) 892 else 520).coerceAtLeast(1)
-        val height = minOf(config.screenHeightDp - 20, if (wide) 388 else 600).coerceAtLeast(1)
+        val space = activity.panelSpace()
+        val landscape = space.width > space.height
+        val width = (space.width - 16).coerceIn(1, if (landscape || space.width >= 760) 928 else 564)
+        val height = (space.height - 16).coerceIn(1, if (landscape) 492 else 680)
+        val compact = height < 356 || width < 350
+        val inset = dp(if (compact) 8 else 14)
+        val gap = dp(if (compact) 8 else 12)
+        val inner = (dp(width) - 2 * inset).coerceAtLeast(1)
+        val cardInset = dp(if (compact) 6 else 8)
+        val widestOption = (sounds.values + names.values).maxOf { textWidth(it, 17) } + dp(12)
+        val heading = maxOf(textWidth(R.string.click_volume, 18), textWidth(R.string.haptics_strength, 18)) + dp(20)
+
+        // Keep room for two options beside one another before giving the waveform its own pane.
+        val minControls = maxOf(dp(300), 2 * widestOption + dp(4) + 2 * cardInset)
+        val sideRoom = inner - gap - minControls
+        val wide = width >= 560 && (landscape || width >= 740) && sideRoom >= dp(146)
+        val side = if (wide) (inner * .25f).toInt().coerceIn(dp(146), minOf(dp(228), sideRoom)) else 0
+        val controlsWidth = if (wide) inner - gap - side else inner
+        val optionsWidth = controlsWidth - 2 * cardInset
+        val four = 4 * widestOption + 3 * dp(4)
+        val inline = (landscape || wide || height < 500) && optionsWidth >= heading + four
+        val across = when {
+            optionsWidth >= four -> 4
+            optionsWidth >= 2 * widestOption + dp(4) -> 2
+            else -> 1
+        }
+
         val panel = column().apply {
             background = activity.roundFill(p.surface, 30)
-            setPadding(dp(14), dp(12), dp(14), dp(14))
+            setPadding(inset, inset, inset, inset)
         }
         val header = row()
         header.addView(TuningGlyph(activity, TuningGlyph.BACK, p.text).apply {
@@ -81,47 +104,62 @@ internal class HapticPanel(
             tapFill(p.raised, p.text, 24)
             silentAction { dialog.cancel() }
         }, dp(48), dp(48))
-        header.addView(label(R.string.action_haptics, if (wide) 25 else 22, p.text, 700),
-            LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
-        header.addView(label(R.string.sheet_done, 17, p.onPrimary).apply {
+        val done = label(R.string.sheet_done, 17, p.onPrimary).apply {
             minHeight = dp(48)
             gravity = Gravity.CENTER
-            setPadding(dp(18), 0, dp(18), 0)
+            setPadding(dp(if (compact) 12 else 18), 0, dp(if (compact) 12 else 18), 0)
             tapFill(p.primary, p.onPrimary, 25)
             silentAction { dismiss() }
+        }
+        val title = label(R.string.action_haptics, if (wide) 25 else 22, p.text, 700)
+        done.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val titleWidth = (inner - dp(48) - 2 * gap - done.measuredWidth).coerceAtLeast(1)
+        title.measure(View.MeasureSpec.makeMeasureSpec(titleWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED)
+        val separateTitle = titleWidth < dp(98) || title.measuredHeight > dp(62)
+        val titleHeight = if (separateTitle) 0 else WRAP_CONTENT
+        header.addView(if (separateTitle) View(activity) else title, LayoutParams(0, titleHeight, 1f).apply {
+            marginStart = gap
+            marginEnd = gap
         })
-        panel.addView(header)
+        header.addView(done)
+        panel.addView(header, MATCH_PARENT, WRAP_CONTENT)
         val area = if (wide) row().apply { gravity = Gravity.TOP } else column()
-        val scroller = ScrollView(activity).apply {
-            isFillViewport = true
+        val body = if (!separateTitle) area else column().apply {
+            addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = gap })
             addView(area, MATCH_PARENT, WRAP_CONTENT)
         }
-        panel.addView(scroller, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
+        val scroller = ScrollView(activity).apply {
+            isFillViewport = true
+            addView(body, MATCH_PARENT, WRAP_CONTENT)
+        }
+        panel.addView(scroller, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
 
         sample = VibrationSample(activity)
-        val summary = column().apply {
+        val banner = !wide && height < 500 && inner >= textWidth(R.string.feedback_scope, 17) + dp(120)
+        val summary = (if (banner) row() else column()).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(gap, gap, gap, gap)
             background = activity.roundFill(p.highest, 24)
-            addView(sample, MATCH_PARENT, dp(if (wide) 100 else 52))
+            val waveform = when {
+                banner -> LayoutParams(0, dp(38), 1f).apply { marginEnd = gap }
+                wide -> LayoutParams(MATCH_PARENT, dp(if (compact) 72 else 100))
+                else -> LayoutParams(MATCH_PARENT, dp(if (compact) 38 else 52))
+            }
+            addView(sample, waveform)
             addView(label(R.string.feedback_scope, 17, p.primary, 620).apply { gravity = Gravity.CENTER })
         }
-        val side = if (wide) (width * .27f).toInt() else 0
-        area.addView(summary, if (wide) LayoutParams(dp(side), MATCH_PARENT)
+        area.addView(summary, if (wide) LayoutParams(side, MATCH_PARENT)
             else LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val controls = column()
-        area.addView(controls, if (wide) LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) }
-            else LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
-        val widestOption = (sounds.values + names.values).maxOf { textWidth(it, 17) } + dp(12)
-        val heading = maxOf(textWidth(R.string.click_volume, 18), textWidth(R.string.haptics_strength, 18)) + dp(26)
-        val space = dp(width - side - if (wide) 112 else 64)
-        val inline = wide && space >= heading + 4 * widestOption
-        val across = if (space >= 4 * widestOption) 4 else 2
+        area.addView(controls, if (wide) LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = gap }
+            else LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
+
         fun <T> group(title: Int, labels: Map<T, Int>, views: MutableMap<T, TextView>, select: (T) -> Unit) {
             val first = controls.isEmpty()
             val card = if (inline) row() else column()
             card.background = activity.roundFill(p.raised, if (first) 24 else 7, 7)
-            card.setPadding(dp(8), dp(8), dp(8), dp(8))
+            card.setPadding(cardInset, cardInset, cardInset, cardInset)
             controls.addView(card, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 if (!first) topMargin = dp(4)
             })
@@ -165,12 +203,13 @@ internal class HapticPanel(
             setText(R.string.haptics_stops)
             padType(18, 570, p.text)
             gravity = Gravity.CENTER_VERTICAL
-            minHeight = dp(62)
-            setPadding(dp(18), dp(10), dp(86), dp(10))
+            minHeight = dp(if (compact) 52 else 62)
+            setPadding(dp(if (compact) 12 else 18), dp(8), dp(82), dp(8))
             tapFill(p.raised, p.primary, 7, 24)
         }
         controls.addView(stops, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
-        warning = if (wide && config.fontScale <= 1.2f) row() else column()
+        val actionWidth = textWidth(R.string.haptics_system_action, 16) + dp(24)
+        warning = if (controlsWidth >= actionWidth + dp(214)) row() else column()
         note = label(R.string.haptics_note, 15, p.muted, 500).apply {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
@@ -188,15 +227,20 @@ internal class HapticPanel(
                     Toast.makeText(activity, R.string.haptics_system_missing, Toast.LENGTH_LONG).show()
                 }
             }
-        })
-        controls.addView(warning, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        }, if (warning.orientation == LinearLayout.HORIZONTAL) WRAP_CONTENT else MATCH_PARENT, WRAP_CONTENT)
+        controls.addView(warning, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
         bind()
-        dialog.display(panel, dp(width), dp(height), p.background)
+        // Compact the window around the controls on tall displays. On short displays the
+        // scrollable body takes the space remaining below the navigation buttons.
+        panel.measure(View.MeasureSpec.makeMeasureSpec(dp(width), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED)
+        val naturalHeight = panel.measuredHeight + if (warning.orientation == LinearLayout.VERTICAL) dp(24) else 0
+        dialog.display(panel, dp(width), minOf(dp(height), naturalHeight), p.background)
     }
 
     private fun textWidth(id: Int, sp: Int): Int {
         val probe = label(id, sp, p.text, 700)
-        return probe.paint.measureText(probe.text.toString()).toInt()
+        return kotlin.math.ceil(probe.paint.measureText(probe.text.toString())).toInt()
     }
 
     private fun <T> choose(buttons: Map<T, TextView>, current: T) {

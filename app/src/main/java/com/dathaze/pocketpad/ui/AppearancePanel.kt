@@ -33,7 +33,7 @@ internal class AppearancePanel(
     private fun dp(size: Int) = context.px(size)
 
     fun show(photoLabel: Int, openPhoto: () -> Unit) {
-        heading(R.string.appearance_tone, true)
+        heading(R.string.appearance_tone, previewButton())
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = PadTheme.font(context, 700)
             textSize = PadTheme.size(context, 16f)
@@ -47,7 +47,7 @@ internal class AppearancePanel(
                 val choice = choices.next()
                 val title = choice.title
                 val option = Option(context, palette, title, tone == choice, choice.palette, null)
-                row.addView(option, equalCell())
+                row.addView(option, equalCell().apply { height = MATCH_PARENT })
                 option.silentAction {
                     if (choice != tone || (choice.initialBackdrop != null && choice.initialBackdrop != pattern)) {
                         PadTheme.setTone(context, choice)
@@ -56,8 +56,7 @@ internal class AppearancePanel(
                 }
             }
         }
-        val header = heading(R.string.appearance_pattern)
-        header.addView(TextView(context).apply {
+        heading(R.string.appearance_pattern, TextView(context).apply {
             setText(photoLabel)
             val chosen = pattern == Backdrop.PHOTO
             val ink = if (chosen) palette.onPrimary else palette.primary
@@ -73,12 +72,19 @@ internal class AppearancePanel(
             setCompoundDrawablesRelative(icon, null, null, null)
             silentAction { openPhoto() }
         })
-        val perRow = if (widthDp < 260 * context.resources.configuration.fontScale.coerceAtLeast(1f)) 2 else 4
+        val styles = Backdrop.entries.filter { it != Backdrop.PHOTO }
+        val widestStyle = styles.maxOf { text.measureText(context.getString(it.title)) }
+        val cell = maxOf(dp(62).toFloat(), widestStyle + dp(12))
+        val perRow = when {
+            dp(widthDp) >= cell * 4 -> 4
+            dp(widthDp) >= cell * 2 -> 2
+            else -> 1
+        }
         var backdrops = horizontal()
-        for (style in Backdrop.entries.filter { it != Backdrop.PHOTO }) {
+        for (style in styles) {
             if (backdrops.childCount == perRow) backdrops = horizontal()
             val option = Option(context, palette, style.title, pattern == style, palette, style)
-            backdrops.addView(option, equalCell())
+            backdrops.addView(option, equalCell().apply { height = MATCH_PARENT })
             option.silentAction {
                 if (style != pattern) {
                     PadTheme.setBackdrop(context, style)
@@ -100,14 +106,27 @@ internal class AppearancePanel(
         marginStart = dp(2)
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun heading(label: Int, withPreview: Boolean = false): LinearLayout {
+    private fun heading(label: Int, action: TextView) {
         val section = horizontal()
         val text = LayoutInflater.from(context).inflate(R.layout.row_settings_group, section, false) as TextView
         text.setText(label)
         text.padType(18, 650, palette.text)
-        section.addView(text, equalCell())
-        if (!withPreview) return section
+        text.maxLines = Int.MAX_VALUE
+        text.ellipsize = null
+        text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        action.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (text.measuredWidth + action.measuredWidth + dp(12) > dp(widthDp)) {
+            section.orientation = LinearLayout.VERTICAL
+            section.addView(text, MATCH_PARENT, WRAP_CONTENT)
+            section.addView(action, MATCH_PARENT, WRAP_CONTENT)
+        } else {
+            section.addView(text, equalCell())
+            section.addView(action)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun previewButton(): TextView {
         val peek = TextView(context).apply {
             setText(R.string.appearance_preview)
             padType(16, 650, palette.onPrimary)
@@ -116,7 +135,6 @@ internal class AppearancePanel(
             gravity = Gravity.CENTER
             tapFill(palette.primary, palette.onPrimary, 24)
         }
-        section.addView(peek)
         val end = Runnable { preview(false) }
         peek.silentAction {
             peek.removeCallbacks(end)
@@ -137,20 +155,21 @@ internal class AppearancePanel(
             }
             true
         }
-        return section
+        return peek
     }
 
     private fun addDimmer() {
         val row = horizontal()
         row.setPadding(dp(6), 0, dp(6), 0)
-        row.addView(TextView(context).apply {
+        val title = TextView(context).apply {
             setText(R.string.appearance_dim)
             padType(16, 600, palette.muted)
-        })
+        }
         val label = TextView(context).apply {
             padType(16, 650, palette.primary)
             gravity = Gravity.END
-            minWidth = dp(50)
+            val percent = context.getString(R.string.tuning_percent, 85)
+            minWidth = maxOf(dp(50), kotlin.math.ceil(paint.measureText(percent)).toInt() + dp(6))
         }
         val slider = TuningSlider(context, palette).apply {
             contentDescription = context.getString(R.string.appearance_dim)
@@ -167,8 +186,17 @@ internal class AppearancePanel(
                 override fun onStopTrackingTouch(bar: SeekBar) = Unit
             })
         }
-        row.addView(slider, equalCell().apply { marginStart = dp(15) })
-        row.addView(label)
+        title.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (dp(widthDp) >= title.measuredWidth + label.measuredWidth + dp(168)) {
+            row.addView(title)
+            row.addView(slider, equalCell().apply { marginStart = dp(15); height = dp(48) })
+            row.addView(label)
+        } else {
+            row.addView(title, equalCell())
+            row.addView(label)
+            horizontal().addView(slider, MATCH_PARENT, dp(48))
+        }
     }
 
     private class Option(
@@ -181,7 +209,7 @@ internal class AppearancePanel(
     ) : LinearLayout(context) {
         init {
             orientation = VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             isSelected = active
             contentDescription = context.getString(label)
             setPadding(0, context.px(5), 0, context.px(5))

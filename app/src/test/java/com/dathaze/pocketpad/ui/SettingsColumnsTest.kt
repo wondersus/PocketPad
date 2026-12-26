@@ -11,39 +11,39 @@ class SettingsColumnsTest {
         val portrait = SettingsColumns.panel(420, 910, 1, .8f)
         assertFalse(portrait.wide)
         assertEquals(0, portrait.rail)
-        assertEquals(378, portrait.content)
-        assertEquals(620, portrait.height)
+        assertEquals(380, portrait.content)
+        assertEquals(590, portrait.height)
 
         val landscape = SettingsColumns.panel(910, 420, 2, .8f)
         assertTrue(landscape.wide)
-        assertEquals(216, landscape.rail)
-        assertEquals(618, landscape.content)
-        assertEquals(400, landscape.height)
+        assertEquals(204, landscape.rail)
+        assertEquals(642, landscape.content)
+        assertEquals(404, landscape.height)
     }
 
     @Test
     fun aNarrowLandscapeWindowFallsBackToOneColumn() {
-        val narrow = SettingsColumns.panel(599, 350, 2, 1f)
+        val narrow = SettingsColumns.panel(519, 350, 2, 1f)
         assertFalse(narrow.wide)
         assertEquals(0, narrow.rail)
-        val wide = SettingsColumns.panel(600, 350, 2, 1f)
+        val wide = SettingsColumns.panel(520, 350, 2, 1f)
         assertTrue(wide.wide)
-        assertEquals(154, wide.rail)
-        assertEquals(370, wide.content)
-        assertFalse(SettingsColumns.panel(800, 1200, 1, 1f).wide)
+        assertEquals(124, wide.rail)
+        assertEquals(356, wide.content)
+        assertTrue(SettingsColumns.panel(800, 1200, 1, 1f).wide)
     }
 
     @Test
     fun tabletPanelsStayBoundedAndAllowMoreSpaceForLargeNavigationText() {
         val normal = SettingsColumns.panel(1366, 1024, 2, 1f)
         val large = SettingsColumns.panel(1366, 1024, 2, 1.5f)
-        assertEquals(920, normal.width)
-        assertEquals(556, normal.height)
+        assertEquals(944, normal.width)
+        assertEquals(500, normal.height)
         assertTrue(large.rail > normal.rail)
         assertEquals(normal.content + normal.rail, large.content + large.rail)
         val portrait = SettingsColumns.panel(1024, 1366, 1, 1.5f)
-        assertEquals(584, portrait.width)
-        assertEquals(620, portrait.height)
+        assertEquals(944, portrait.width)
+        assertEquals(590, portrait.height)
     }
 
     @Test
@@ -73,6 +73,22 @@ class SettingsColumnsTest {
         assertEquals(listOf(3, 2, 2), SettingsColumns.swatches(270, 1f))
         assertEquals(listOf(4, 3), SettingsColumns.swatches(535, 1f, labelWidth = 76))
         assertEquals(listOf(7), SettingsColumns.swatches(588, 1f, labelWidth = 76))
+    }
+
+    @Test
+    fun sizingTracksUsableWindowAndTextScaleRatherThanTheDeviceModel() {
+        for (width in listOf(280, 320, 360, 390, 412, 500, 520, 560, 720, 760, 810, 1080)) {
+            for (height in listOf(270, 320, 375, 640, 850, 1280)) {
+                val columns = if (width > height) 2 else 1
+                val base = SettingsColumns.panel(width, height, columns, 1f)
+                val big = SettingsColumns.panel(width, height, columns, 1.8f)
+                assertTrue(base.content >= 230)
+                assertTrue(big.height >= base.height && big.height <= height - 16)
+                assertTrue(big.width <= width - 16)
+                assertEquals(base.width, base.edge * 2 + base.content + base.rail +
+                    (if (base.wide) base.gap else 0))
+            }
+        }
     }
 
     @Test
