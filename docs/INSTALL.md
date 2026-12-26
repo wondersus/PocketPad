@@ -2,6 +2,8 @@
 
 [返回首页](../README.md) · [English](#english)
 
+想使用纯黑主题，请安装 [2.14.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0) 中的 APK。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
+
 ## 在手机上安装
 
 1. 用 Android 9 或更新的手机打开 [wondersus 的发布页](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)。在 **Assets** 下点 **PocketPad-2.13.0.apk**，这是可安装的应用。ZIP 是源代码，WAV 是试听文件。
@@ -31,6 +33,8 @@ Windows 可按 **Win + R**，输入 `joy.cpl` 回车，选中手柄后点 **属�
 | 想保持连接，又不想一直亮屏 | 「手柄 → 手感与连接 → 常规」打开「后台保持连接」，关闭「手柄界面常亮」。锁屏后无法点按手柄，系统也可能中止后台连接。 |
 
 ## English
+
+For Pure Black and experimental USB support, install the [2.14.0 preview](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0). The Bluetooth instructions below also work in the preview.
 
 1. On an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
 2. Open PocketPad, enable Bluetooth and grant the requested nearby device permissions. Tap the Bluetooth status, then **Make phone visible**.

@@ -61,6 +61,7 @@ import com.dathaze.pocketpad.ui.InputTuning
 import com.dathaze.pocketpad.ui.LayoutPicker
 import com.dathaze.pocketpad.ui.TuningDialog
 import com.dathaze.pocketpad.usb.Ds3UsbDriver
+import com.dathaze.pocketpad.usb.UsbGamepad
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity(),
@@ -95,6 +96,9 @@ class MainActivity : AppCompatActivity(),
     private var tuningDialog: TuningDialog? = null
     private var layoutPicker: LayoutPicker? = null
     private var hapticPanel: HapticPanel? = null
+    private var usbMode = false
+    private var usb: UsbGamepad? = null
+    private var usbStatusText = R.string.usb_waiting
     private val endPairing = Runnable {
         if (!hidManager.isConnected && controllerView.linkState == ControllerView.LinkState.DISCOVERABLE) {
             controllerView.linkState = ControllerView.LinkState.IDLE
@@ -235,13 +239,14 @@ class MainActivity : AppCompatActivity(),
         // Build the Bluetooth manager before restoring preferences: applying a
         // saved skin fires onTouchStateChanged, which sends through hidManager.
         hidManager = session.hid
+        usbMode = savedInstanceState?.getBoolean(USB_MODE) == true
         ds3Driver = Ds3UsbDriver(this, this)
 
         restoreControllerPrefs()
         applyAppearance()
         loadBackgroundImage()
 
-        if (!hasBluetoothPermissions()) requestBluetoothPermissions()
+        if (!usbMode && !hasBluetoothPermissions()) requestBluetoothPermissions()
 
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.registerInputDeviceListener(inputDeviceListener, null)
@@ -252,6 +257,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(USB_MODE, usbMode)
         settingsSheet.currentPage()?.let { outState.putString(SETTINGS_PAGE, it) }
         super.onSaveInstanceState(outState)
     }
@@ -264,7 +270,8 @@ class MainActivity : AppCompatActivity(),
     override fun onResume() {
         super.onResume()
         session.clicks.open()
-        if (hasBluetoothPermissions()) startHid()
+        if (usbMode) startUsb()
+        else if (hasBluetoothPermissions()) startHid()
         else statusView.setText(R.string.bt_permission_needed)
         hapticPanel?.resize()
         pruneDetachedControllers()
@@ -272,6 +279,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onStop() {
         releaseInputs()
+        stopUsb()
         if (!isChangingConfigurations) {
             session.clicks.close()
             session.hide(this)
@@ -421,6 +429,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun startHid() {
+        if (usbMode) return
         // Before start(), so the first registration already carries the chosen subclass.
         hidManager.setHostType(hostType)
         session.open(this, getPreferences(MODE_PRIVATE).getBoolean(TuningDialog.BACKGROUND, true))
@@ -524,7 +533,7 @@ class MainActivity : AppCompatActivity(),
     private fun styleStatus() {
         val theme = controllerView.palette
         val density = resources.displayMetrics.density
-        val connected = hidManager.isConnected
+        val connected = if (usbMode) usbStatusText == R.string.usb_ready else hidManager.isConnected
         val color = if (connected) theme.success else theme.primary
         statusView.apply {
             background = GradientDrawable().apply {
@@ -535,7 +544,7 @@ class MainActivity : AppCompatActivity(),
             typeface = PadTheme.font(this@MainActivity, 600)
             setTextColor(if (connected) color else theme.text)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, PadTheme.size(context, 15f))
-            val icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_pp_bluetooth)?.mutate()
+            val icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, if (usbMode) R.drawable.ic_pp_usb else R.drawable.ic_pp_bluetooth)?.mutate()
             icon?.setBounds(0, 0, (18 * density).roundToInt(), (18 * density).roundToInt())
             icon?.setTint(color)
             setCompoundDrawablesRelative(icon, null, null, null)
@@ -598,6 +607,7 @@ class MainActivity : AppCompatActivity(),
          * thing it is most useful for.
          */
         override fun connectedDeviceName(): String? {
+            if (usbMode) return if (usbStatusText == R.string.usb_ready) "USB" else null
             if (!::hidManager.isInitialized || !hidManager.isConnected) return null
             val device = hidManager.currentDevice ?: return null
             return try {
@@ -640,6 +650,35 @@ class MainActivity : AppCompatActivity(),
         override fun onOpenTuning() = showTuning()
 
         override fun onConnectToPaired() = showPairedDevicePicker()
+        override fun usbStatus() = usbStatusText.takeIf { usbMode }
+        override fun onUsbMode() {
+            val dialog = PadDialogs.builder(this@MainActivity)
+                .setTitle(if (usbMode) R.string.usb_help else R.string.usb_title)
+                .setMessage(R.string.usb_steps)
+            if (usbMode) dialog.setPositiveButton(R.string.sheet_done, null)
+            else dialog.setNegativeButton(R.string.edit_cancel, null)
+                .setPositiveButton(R.string.usb_begin) { _, _ ->
+                    releaseInputs()
+                    mainHandler.removeCallbacks(endPairing)
+                    usbMode = true
+                    session.closeSession()
+                    startUsb()
+                }
+            dialog.show()
+        }
+        override fun onUseBluetooth() {
+            releaseInputs()
+            stopUsb()
+            usbMode = false
+            controllerView.linkState = ControllerView.LinkState.IDLE
+            statusView.setText(R.string.status_registering)
+            styleStatus()
+            if (hasBluetoothPermissions()) startHid() else {
+                statusView.setText(R.string.bt_permission_needed)
+                requestBluetoothPermissions()
+            }
+        }
+
         override fun onMakeDiscoverable() = makeDiscoverable()
         override fun onPairWithHost() = showPairWithHost()
         override fun onChooseHostType() = showHostTypePicker()
@@ -1087,7 +1126,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onHomeLongPress() {
-        if (!hidManager.isConnected) makeDiscoverable()
+        if (!usbMode && !hidManager.isConnected) makeDiscoverable()
     }
 
     // ------------------------------------------------- phone-initiated pairing
@@ -1269,6 +1308,10 @@ class MainActivity : AppCompatActivity(),
         // The view can emit state before onCreate finishes wiring things up.
         if (!::hidManager.isInitialized) return
         GamepadState.merge(controllerView.touchState, externalState, mergedState)
+        if (usbMode) {
+            usb?.send(mergedState)
+            return
+        }
         hidManager.send(mergedState)
         when (keyboardMode) {
             KeyboardMode.OFF -> Unit
@@ -1454,9 +1497,55 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
+    private fun startUsb() {
+        if (usb != null) return
+        try {
+            val link = UsbGamepad(packageName) { source, state ->
+                mainHandler.post {
+                    if (usb === source) {
+                        if (state == UsbGamepad.State.ERROR) usbFailed()
+                        else displayUsb(state)
+                    }
+                }
+            }
+            usb = link
+            displayUsb(UsbGamepad.State.WAITING)
+            link.start()
+        } catch (_: java.io.IOException) {
+            usbFailed()
+        }
+    }
+
+    private fun usbFailed() {
+        Toast.makeText(this, R.string.usb_error, Toast.LENGTH_LONG).show()
+        settingsHost.onUseBluetooth()
+        settingsSheet.onConfigurationChanged()
+    }
+
+    private fun stopUsb() {
+        val link = usb
+        usb = null
+        link?.close()
+    }
+
+    private fun displayUsb(state: UsbGamepad.State) {
+        usbStatusText = when (state) {
+            UsbGamepad.State.CONNECTED -> R.string.usb_ready
+            UsbGamepad.State.MONITOR -> R.string.usb_monitor
+            else -> R.string.usb_waiting
+        }
+        controllerView.linkState = if (state == UsbGamepad.State.WAITING)
+            ControllerView.LinkState.IDLE else ControllerView.LinkState.CONNECTED
+        statusView.setText(usbStatusText)
+        styleStatus()
+        settingsSheet.onConfigurationChanged()
+        if (state != UsbGamepad.State.WAITING) sendMerged()
+    }
+
     // ------------------------------------------------------------ HID events
 
     override fun onHidStatus(status: HidGamepadManager.HidStatus, deviceName: String?) {
+        if (usbMode) return
         if (status != HidGamepadManager.HidStatus.READY ||
             controllerView.linkState != ControllerView.LinkState.DISCOVERABLE) {
             controllerView.linkState = ControllerView.LinkState.IDLE
@@ -1483,6 +1572,7 @@ class MainActivity : AppCompatActivity(),
 
     @SuppressLint("MissingPermission")
     override fun onHidConnected(device: BluetoothDevice?) {
+        if (usbMode) return
         val name = try {
             device?.name ?: device?.address ?: getString(R.string.pad_device)
         } catch (_: SecurityException) {
@@ -1497,6 +1587,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onHidDisconnected() {
+        if (usbMode) return
         releaseInputs()
         settingsSheet.onConfigurationChanged()
         statusView.text = getString(R.string.status_disconnected)
@@ -1505,6 +1596,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private companion object {
+        const val USB_MODE = "usb_mode"
         const val REQUEST_BLUETOOTH = 101
         const val PREF_TV_NAV = "tv_navigation"
         const val PREF_BG_X = "background_pan_x"

@@ -9,11 +9,43 @@ import org.junit.Test
 
 class SettingsAppearanceTest {
     @Test
-    fun sixDistinctThemesSurviveSavingAndUnknownNamesUseTheDefault() {
-        assertEquals(6, PadTone.entries.size)
-        assertEquals(6, PadTone.entries.map { it.palette.primary }.distinct().size)
+    fun sevenDistinctThemesSurviveSavingAndUnknownNamesUseTheDefault() {
+        assertEquals(7, PadTone.entries.size)
+        assertEquals(7, PadTone.entries.map { it.palette.primary }.distinct().size)
         PadTone.entries.forEach { assertEquals(it, PadTone.named(it.name)) }
         listOf(null, "", "UNKNOWN").forEach { assertEquals(PadTone.IRIS, PadTone.named(it)) }
+    }
+
+    @Test
+    fun pureBlackUsesOnlyNeutralInkAndDropsSkinColorsWithoutChangingOtherThemes() {
+        val sample = 0xff90c3ff.toInt()
+        val palette = PadTone.PURE_BLACK.palette
+        assertEquals(0xff000000.toInt(), palette.background)
+        assertEquals(0xffffffff.toInt(), palette.text)
+        assertTrue(palette.monochrome)
+        assertEquals(null, palette.buttonTint(sample))
+        with(palette) {
+            val hues = listOf(background, surface, raised, highest, primary, onPrimary, secondary,
+                onSecondary, tertiary, onTertiary, text, muted, outline, success, danger)
+            for (color in hues + Backdrop.entries.map { it.color(this) }) {
+                assertEquals((color ushr 16) and 255, (color ushr 8) and 255)
+                assertEquals((color ushr 8) and 255, color and 255)
+            }
+        }
+        for (tone in PadTone.entries.filter { it != PadTone.PURE_BLACK }) {
+            assertEquals(sample, tone.palette.buttonTint(sample))
+        }
+    }
+
+    @Test
+    fun choosingPureBlackLeavesThePreviouslySelectedPhotoOrColorAlone() {
+        val black = PadTone.PURE_BLACK
+        assertEquals(Backdrop.BLACK, black.initialBackdrop)
+        assertTrue(black.backdropKey != "backdrop")
+        for (tone in PadTone.entries.filter { it != black }) {
+            assertEquals("backdrop", tone.backdropKey)
+            assertEquals(null, tone.initialBackdrop)
+        }
     }
 
     @Test
@@ -46,7 +78,10 @@ class SettingsAppearanceTest {
         for (tone in PadTone.entries) {
             assertEquals(tone.palette.background, Backdrop.SOLID.color(tone.palette))
             assertEquals(tone.palette.background, Backdrop.PHOTO.color(tone.palette))
-            fixed.forEach { (choice, color) -> assertEquals(color, choice.color(tone.palette)) }
+            fixed.forEach { (choice, color) ->
+                val target = if (tone == PadTone.PURE_BLACK && choice == Backdrop.GRAY) 0xff292929.toInt() else color
+                assertEquals(target, choice.color(tone.palette))
+            }
         }
     }
 

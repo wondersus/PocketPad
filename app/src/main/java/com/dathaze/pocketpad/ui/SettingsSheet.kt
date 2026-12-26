@@ -31,6 +31,9 @@ class SettingsSheet(private val activity: Activity) {
         fun onAppearanceChanged()
         fun onPhotoDim(level: Int)
 
+        fun usbStatus(): Int?
+        fun onUsbMode()
+        fun onUseBluetooth()
         fun onConnectToPaired()
         fun onMakeDiscoverable()
         fun onPairWithHost()
@@ -224,12 +227,33 @@ class SettingsSheet(private val activity: Activity) {
         target.post { target.scrollTo(0, offset) }
     }
 
+    private fun pairedRow(): LinearLayout? {
+        if (!panel.wide || panel.content < 540 || activity.resources.configuration.fontScale > 1.1f) return null
+        return LinearLayout(activity).also {
+            it.isBaselineAligned = false
+            list.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
+        }
+    }
+
     private fun buildRows() {
         when (page) {
             Page.CONNECT -> {
+                val usb = host.usbStatus()
+                if (usb != null) {
+                    row(R.drawable.ic_pp_usb, usb, subtitle = when (usb) {
+                        R.string.usb_monitor -> R.string.usb_test_hint
+                        R.string.usb_ready -> R.string.usb_active_hint
+                        else -> R.string.usb_hint
+                    }, featured = true, action = host::onUsbMode)
+                    row(R.drawable.ic_pp_bluetooth, R.string.usb_back, last = true, action = host::onUseBluetooth)
+                    return
+                }
                 row(R.drawable.ic_pp_discoverable, R.string.action_discoverable,
                     subtitle = R.string.sheet_sub_discoverable, featured = true, action = host::onMakeDiscoverable)
-                row(R.drawable.ic_pp_connect, R.string.action_connect_paired, action = host::onConnectToPaired)
+                val shortcuts = pairedRow()
+                row(R.drawable.ic_pp_connect, R.string.action_connect_paired, pair = shortcuts,
+                    action = host::onConnectToPaired)
+                row(R.drawable.ic_pp_usb, R.string.usb_title, pair = shortcuts, action = host::onUsbMode)
                 row(R.drawable.ic_pp_pair, R.string.action_pair_host, action = host::onPairWithHost)
                 val connected = host.connectedDeviceName() != null
                 val canStop = connected || host.canCancelConnection()
@@ -245,12 +269,7 @@ class SettingsSheet(private val activity: Activity) {
                 row(R.drawable.ic_pp_gamepad, R.string.action_skin, value = host.controllerStyleLabel(),
                     action = host::onChooseStyle)
                 row(R.drawable.ic_pp_move, R.string.action_edit_layout, action = host::onMoveButtons)
-                val pair = if (panel.wide && panel.content >= 540 && activity.resources.configuration.fontScale <= 1.1f) {
-                    LinearLayout(activity).also {
-                        it.isBaselineAligned = false
-                        list.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
-                    }
-                } else null
+                val pair = pairedRow()
                 row(R.drawable.ic_pp_vibration, R.string.action_haptics,
                     pair = pair, last = pair != null, action = host::onChooseVibration)
                 row(R.drawable.ic_pp_tvkeys, R.string.sheet_keyboard_mode,

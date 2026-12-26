@@ -10,8 +10,11 @@ data class PadPalette(
     val background: Int, val surface: Int, val raised: Int, val highest: Int,
     val primary: Int, val onPrimary: Int, val secondary: Int, val onSecondary: Int,
     val tertiary: Int, val onTertiary: Int, val text: Int, val muted: Int,
-    val outline: Int, val success: Int, val danger: Int
-)
+    val outline: Int, val success: Int, val danger: Int,
+    val monochrome: Boolean = false
+) {
+    fun buttonTint(color: Int?): Int? = if (monochrome) null else color
+}
 
 private fun colors(vararg rgb: Int): PadPalette {
     val c = rgb.map { it or 0xFF000000.toInt() }
@@ -36,7 +39,15 @@ enum class PadTone(val title: Int, val palette: PadPalette) {
         0x30644B, 0xFFFFFF, 0x615093, 0xFFFFFF, 0x272219, 0x5E5546, 0x928671, 0x176541, 0xA51D29)),
     MIST(R.string.tone_mist, colors(
         0xE8F4F3, 0xF6FCFB, 0xD9EAE8, 0xC2DCD9, 0x006964, 0xFFFFFF,
-        0x4F54A3, 0xFFFFFF, 0x96405B, 0xFFFFFF, 0x122526, 0x435D5F, 0x648584, 0x006047, 0xAA2242));
+        0x4F54A3, 0xFFFFFF, 0x96405B, 0xFFFFFF, 0x122526, 0x435D5F, 0x648584, 0x006047, 0xAA2242)),
+    PURE_BLACK(R.string.tone_pure_black, colors(
+        0x000000, 0x111111, 0x222222, 0x363636, 0xFFFFFF, 0x000000,
+        0xD0D0D0, 0x000000, 0x9E9E9E, 0x000000, 0xFFFFFF, 0xCECECE, 0x858585, 0xF4F4F4, 0xE0E0E0
+    ).copy(monochrome = true));
+
+    // Pure Black opens on black without replacing a previous theme's picture or background.
+    internal val backdropKey get() = if (this == PURE_BLACK) "pure_black_backdrop" else "backdrop"
+    internal val initialBackdrop get() = if (this == PURE_BLACK) Backdrop.BLACK else null
 
     companion object {
         fun named(name: String?): PadTone = entries.firstOrNull { it.name == name } ?: IRIS
@@ -49,7 +60,7 @@ enum class Backdrop(val title: Int) {
 
     fun color(palette: PadPalette): Int = when (this) {
         BLACK -> 0xFF000000.toInt()
-        GRAY -> 0xFF27292E.toInt()
+        GRAY -> if (palette.monochrome) 0xFF292929.toInt() else 0xFF27292E.toInt()
         WHITE -> 0xFFFAFAFA.toInt()
         SOLID, PHOTO -> palette.background
     }
@@ -70,13 +81,19 @@ object PadTheme {
     fun tone(context: Context) = PadTone.named(store(context).getString("tone", null))
     fun current(context: Context) = tone(context).palette
     fun setTone(context: Context, tone: PadTone) {
-        store(context).edit().putString("tone", tone.name).apply()
+        val editor = store(context).edit().putString("tone", tone.name)
+        tone.initialBackdrop?.let { editor.putString(tone.backdropKey, it.name) }
+        editor.apply()
     }
 
-    fun backdrop(context: Context) = Backdrop.named(store(context).getString("backdrop", null),
-        File(context.filesDir, "controller_bg.jpg").isFile)
+    fun backdrop(context: Context): Backdrop {
+        val theme = tone(context)
+        val name = store(context).getString(theme.backdropKey, theme.initialBackdrop?.name)
+        return Backdrop.named(name, File(context.filesDir, "controller_bg.jpg").isFile)
+    }
+
     fun setBackdrop(context: Context, style: Backdrop) {
-        store(context).edit().putString("backdrop", style.name).apply()
+        store(context).edit().putString(tone(context).backdropKey, style.name).apply()
     }
 
     fun dim(context: Context): Int = store(context).getInt("dim", 45).coerceIn(0, 85)

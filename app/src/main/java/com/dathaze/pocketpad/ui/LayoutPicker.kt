@@ -76,6 +76,7 @@ internal class LayoutPicker(
 
         // Only the off-screen renderer switches skins. No taps or input can reach the live pad.
         val renderer = ControllerView(activity).apply {
+            palette = this@LayoutPicker.palette
             backdrop = Backdrop.SOLID
             layout(0, 0, dp(config.screenWidthDp), dp(config.screenHeightDp))
         }

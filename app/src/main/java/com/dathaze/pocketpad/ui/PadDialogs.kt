@@ -168,6 +168,7 @@ object PadDialogs {
 
         private fun titleIcon(title: CharSequence): Drawable {
             val icon = when (title) {
+                activity.getString(R.string.usb_title), activity.getString(R.string.usb_help) -> R.drawable.ic_pp_usb
                 activity.getString(R.string.language_title) -> R.drawable.ic_pp_language
                 activity.getString(R.string.action_host_type) -> R.drawable.ic_pp_bluetooth
                 activity.getString(R.string.action_check_updates) -> R.drawable.ic_pp_about

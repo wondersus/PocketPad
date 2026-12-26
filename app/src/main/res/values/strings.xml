@@ -162,8 +162,20 @@
     <string name="sheet_sub_bluetooth">管理手机已配对的设备</string>
     <string name="sheet_sub_move">拖动位置，单独调整按键大小</string>
     <string name="sheet_sub_help">Windows、电视和模拟器的连接方法</string>
-    <string name="sheet_version" translatable="false">2.13.0</string>
+    <string name="sheet_version" translatable="false">2.14.0</string>
     <string name="sheet_tab_settings">手柄设置</string>
     <string name="sheet_tab_preview">预览手柄</string>
     <string name="sheet_disconnect_hint">停止与当前设备的连接</string>
+    <string name="usb_title">USB 有线连接</string>
+    <string name="usb_begin">启用 USB</string>
+    <string name="usb_back">切回蓝牙</string>
+    <string name="usb_waiting">USB · 等待接收器</string>
+    <string name="usb_ready">USB · 已连接</string>
+    <string name="usb_monitor">USB · 输入测试</string>
+    <string name="usb_error">USB 未能启动，请重试</string>
+    <string name="usb_steps">有线模式需要 Windows 电脑接收器、ADB 和 ViGEmBus 驱动。下载及使用说明见本项目发布页。\n\n1. 用数据线连接电脑，开启 USB 调试，只授权可信电脑。\n2. 启用 USB 后，运行电脑上的 PocketPad-USB.exe。\n\n有线模式会暂停蓝牙，离开手柄界面后停止传输。</string>
+    <string name="usb_hint">用数据线连接后，在电脑上运行接收器</string>
+    <string name="usb_active_hint">仅发送手柄输入，切到后台会断开</string>
+    <string name="usb_test_hint">电脑正在测试输入，没有创建虚拟手柄</string>
+    <string name="usb_help">有线连接说明</string>
 </resources>

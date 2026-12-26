@@ -34,15 +34,22 @@ internal class AppearancePanel(
 
     fun show(photoLabel: Int, openPhoto: () -> Unit) {
         heading(R.string.appearance_tone, true)
-        val columns = SettingsColumns.swatches(widthDp, context.resources.configuration.fontScale)
-        PadTone.entries.chunked(columns).forEach { choices ->
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = PadTheme.font(context, 700)
+            textSize = PadTheme.size(context, 16f)
+        }
+        val widest = PadTone.entries.maxOf { text.measureText(context.getString(it.title)) }
+        val labelWidth = kotlin.math.ceil(widest / context.resources.displayMetrics.density).toInt()
+        val choices = PadTone.entries.iterator()
+        SettingsColumns.swatches(widthDp, context.resources.configuration.fontScale, labelWidth).forEach { count ->
             val row = horizontal()
-            choices.forEach { choice ->
+            repeat(count) {
+                val choice = choices.next()
                 val title = choice.title
                 val option = Option(context, palette, title, tone == choice, choice.palette, null)
                 row.addView(option, equalCell())
                 option.silentAction {
-                    if (choice != tone) {
+                    if (choice != tone || (choice.initialBackdrop != null && choice.initialBackdrop != pattern)) {
                         PadTheme.setTone(context, choice)
                         refresh()
                     }

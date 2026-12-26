@@ -162,4 +162,16 @@
     <string name="sheet_tab_settings">Gamepad settings</string>
     <string name="sheet_tab_preview">Preview gamepad</string>
     <string name="sheet_disconnect_hint">End the current connection</string>
+    <string name="usb_title">USB cable</string>
+    <string name="usb_begin">Use USB</string>
+    <string name="usb_back">Switch to Bluetooth</string>
+    <string name="usb_waiting">USB · Waiting for PC</string>
+    <string name="usb_ready">USB · Connected</string>
+    <string name="usb_monitor">USB · Input test</string>
+    <string name="usb_error">USB unavailable. Try again.</string>
+    <string name="usb_steps">Windows requires PocketPad-USB.exe, ADB and the ViGEmBus driver. See the release guide.\n\n1. Connect a data cable. Enable USB debugging and approve only a trusted PC.\n2. Select Use USB, then run the receiver on your PC.\n\nBluetooth pauses in USB mode. Leaving the app stops transmission.</string>
+    <string name="usb_hint">Run the receiver on the connected PC</string>
+    <string name="usb_active_hint">Gamepad only. Keep the app open.</string>
+    <string name="usb_test_hint">Input test only. No virtual gamepad.</string>
+    <string name="usb_help">USB instructions</string>
 </resources>

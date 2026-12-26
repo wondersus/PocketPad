@@ -56,20 +56,23 @@ class SettingsColumnsTest {
                 assertTrue(label, panel.width in 1 until width)
                 assertTrue(label, panel.height in 1 until height)
                 assertTrue(label, panel.content + panel.rail < panel.width)
-                val perRow = SettingsColumns.swatches(panel.content, scale)
-                assertTrue(label, perRow == 3 || perRow == 6)
-                assertTrue(label, panel.content / perRow >= 60)
-                assertEquals(label, 0, PadTone.entries.size % perRow)
+                val rows = SettingsColumns.swatches(panel.content, scale)
+                assertEquals(label, PadTone.entries.size, rows.sum())
+                assertTrue(label, rows.all { it >= 2 && panel.content / it >= 60 })
+                assertTrue(label, rows.max() - rows.min() <= 1)
             }
         }
     }
 
     @Test
     fun smallerSystemFontsNeverShrinkColorChoicesAndLargerOnesWrapEarlier() {
-        for ((scale, minimum) in listOf(.8f to 420, 1f to 420, 1.25f to 522, 1.5f to 630, 2f to 840)) {
-            assertEquals("scale $scale", 3, SettingsColumns.swatches(minimum - 1, scale))
-            assertEquals("scale $scale", 6, SettingsColumns.swatches(minimum, scale))
+        for ((scale, minimum) in listOf(.8f to 490, 1f to 490, 1.25f to 613, 1.5f to 735, 2f to 980)) {
+            assertEquals("scale $scale", listOf(4, 3), SettingsColumns.swatches(minimum - 1, scale))
+            assertEquals("scale $scale", listOf(7), SettingsColumns.swatches(minimum, scale))
         }
+        assertEquals(listOf(3, 2, 2), SettingsColumns.swatches(270, 1f))
+        assertEquals(listOf(4, 3), SettingsColumns.swatches(535, 1f, labelWidth = 76))
+        assertEquals(listOf(7), SettingsColumns.swatches(588, 1f, labelWidth = 76))
     }
 
     @Test

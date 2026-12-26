@@ -14,5 +14,12 @@ internal object SettingsColumns {
         return Panel(wide, w, h, rail)
     }
 
-    fun swatches(width: Int, scale: Float) = if (width >= 6 * (70 * scale.coerceAtLeast(1f)).toInt()) 6 else 3
+    /** Balance complete rows rather than leaving a single swatch on the last line. */
+    fun swatches(width: Int, scale: Float, labelWidth: Int = 0): List<Int> {
+        val count = PadTone.entries.size
+        val cell = maxOf(70f * scale.coerceAtLeast(1f), labelWidth + 8f)
+        val capacity = (width / cell).toInt().coerceIn(3, count)
+        val rows = (count + capacity - 1) / capacity
+        return List(rows) { count / rows + if (it < count % rows) 1 else 0 }
+    }
 }

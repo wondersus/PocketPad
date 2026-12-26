@@ -2,13 +2,23 @@
 
 [简体中文](README.md) · **English**
 
-A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.13.0 belong to this fork.
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.14.0 belong to this fork.
 
 Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
 
 **[Download v2.13.0 for Android](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)** · [Setup and pairing](docs/INSTALL.md#english) · [Listen to the clicks](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)
 
 ![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/gamepad.png)
+
+## 2.14.0 preview
+
+[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-2.14.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-USB-2.14.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0)
+
+Select **Style → Pure Black** for a true black background and grayscale controls. Your previous background stays available when you switch back.
+
+![Pure Black controller rendered on Android](docs/screenshots/pure-black.png)
+
+The optional **Link → USB cable** mode needs USB debugging, ADB, the Windows receiver and the [retired ViGEmBus driver](https://docs.nefarius.at/projects/ViGEm/End-of-Life/). Use Bluetooth to avoid installing these components. Authorize only a trusted PC. You can run `Test-USB.cmd` to check data transfer without the driver. The USB transport was tested on a real cable with an Android 13 phone and a Mac. Windows gameplay and driver compatibility remain unverified.
 
 ## Turn a stick to hear the clicks
 
@@ -25,7 +35,7 @@ Under **Settings → Pad → Sound & vibration**, choose the volume and vibratio
 - **Six layouts.** Preview a layout, move individual buttons and resize them to fit your reach. Portrait and landscape layouts leave room for the display cutout reported by Android.
 - **Two independent sticks.** Tune the center dead zone, sensitivity and response curve separately. Try a gentler right stick for small aiming corrections.
 - **Analog triggers.** Tap for full pressure or switch to racing mode and slide down to accelerate or brake gradually.
-- **A quieter screen.** Choose from six color palettes and four solid backgrounds. Hold the preview control to see the result on your pad.
+- **A quieter screen.** Choose from seven color palettes in the preview and four solid backgrounds. Hold the preview control to see the result on your pad.
 - **Two languages.** Use the language button at the top of Settings to choose English, Simplified Chinese or the system default.
 
 ## Connect and play
@@ -45,7 +55,8 @@ Background mode can keep the Bluetooth link active while the screen is off. Andr
 
 ## What we tested
 
-- **541 unit tests** passed in both debug and release builds.
+- In 2.14.0, **546 unit tests** passed in each Android build. Six layouts passed the grayscale rendering check. Eight receiver tests passed, including a USB integration test.
+- In 2.13.0, **541 unit tests** passed in both debug and release builds.
 - **Three device tests** passed on an Android 13 phone, covering five-finger input in portrait and landscape, simultaneous stick rotation and recovery after returning from the background.
 - **Still unverified** on this fork are Windows and TV gameplay, real host reconnection, a live connection through screen lock, end-to-end latency and battery life.
 

@@ -359,9 +359,9 @@ class ControllerView @JvmOverloads constructor(
                     val face = this === faceTop || this === faceBottom ||
                         this === faceRight || this === faceLeft
                     val color = when {
-                        face -> labelColor
-                        this === touchFire -> palette.tertiary
-                        this === touchAim -> palette.secondary
+                        face -> palette.buttonTint(labelColor)
+                        this === touchFire -> palette.buttonTint(palette.tertiary)
+                        this === touchAim -> palette.buttonTint(palette.secondary)
                         else -> null
                     }
                     val size = when {
@@ -370,6 +370,7 @@ class ControllerView @JvmOverloads constructor(
                         else -> max(0.46f, labelScale)
                     }
                     val onTint = when {
+                        color == null -> null
                         this === touchFire -> palette.onTertiary
                         this === touchAim -> palette.onSecondary
                         else -> null

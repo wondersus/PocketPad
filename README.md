@@ -4,11 +4,21 @@
 
 把安卓手机横过来，用两根拇指控制电脑或电视上的游戏。PocketPad 通过蓝牙直接发送手柄输入。接收设备支持标准蓝牙手柄时，不用装电脑端程序，也不用连同一个 Wi-Fi。
 
-**[下载 Android 安装包 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
+**[下载稳定版 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
+
+**[2.14.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.14.0)**　·　[下载纯黑主题 APK](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-2.14.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.14.0/PocketPad-USB-2.14.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
 
 ![PocketPad 横屏实机截图。两根摇杆错位排列，左右肩键位于顶部，右侧是彩色 ABXY 按键。](docs/screenshots/gamepad.png)
 
-> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.13.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
+> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.14.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
+
+## 2.14.0 预览
+
+**纯黑主题**　打开「齿轮 → 外观 → 主题色 → 纯黑」。手柄背景为 `#000000`，按键、摇杆和图标使用黑白灰。切换回其他主题时，原先的背景选择会恢复。只想换主题，安装 APK 就够了。
+
+![安卓设备渲染的纯黑虚拟手柄，灰色摇杆与白色按键文字](docs/screenshots/pure-black.png)
+
+**USB 有线连接（实验功能）**　打开「连接 → USB 有线连接」。Windows x64 需要接收器、ADB 和 ViGEmBus 虚拟手柄驱动。驱动已[停止维护](https://docs.nefarius.at/projects/ViGEm/End-of-Life/)，使用蓝牙可免装这些组件。可先运行接收器压缩包中的 `Test-USB.cmd`，仅检查数据传输，无需安装虚拟手柄驱动。仅在可信电脑上授权 USB 调试。
 
 ## 先转一圈摇杆
 
@@ -40,7 +50,7 @@
 | 右摇杆瞄准容易过头 | 在 **右摇杆** 单独降低灵敏度，或调高响应曲线，让小幅移动更细腻。左摇杆保持原样。 |
 | 赛车起步时油门太猛 | 在 **扳机** 打开赛车模式，按住后向下滑动逐渐加力。普通模式点按到底，往上滑动减力。 |
 | 按不到肩键，或者常碰错按钮 | 打开 **手柄布局** 预览六种布局，再到 **调整按键位置和大小** 拖动、缩放并保存。 |
-| 夜里想用深色，白天想用浅色 | 在 **外观** 选择六套主题色和四种纯色背景，按住预览看整块手柄的效果。也可选自己的图片。 |
+| 夜里想用深色，白天想用浅色 | 在 **外观** 选择主题色和四种纯色背景，按住预览看整块手柄的效果。也可选自己的图片。 |
 | 想切换中文或英语 | 点设置顶部的 **中 / EN**，选择简体中文、English 或跟随系统。切换后会回到当前设置页。 |
 
 六种布局包括 Xbox、PlayStation、SNES、NES、Game Boy 和触屏射击。设置采用大字号和分区导航。横竖屏都会根据 Android 提供的摄像头挖孔区域调整边距。
@@ -60,10 +70,13 @@
 | 2.11.0 | 新增标准手柄模式与断线重试，调整多指输入、摇杆曲线和扳机行程，加入后台连接选项。 |
 | 2.12.0 | 重做触控界面和大字设置，加入纯色主题、布局预览和挖孔屏避让。 |
 | 2.13.0 | 加入中英切换、独立音量和振动强度、转动摇杆的分格声与限位反馈，优化设置切页动画。 |
+| 2.14.0 预览 | 第七套主题「纯黑」，新增独立于蓝牙的 USB 传输和 Windows x64 接收器。 |
 
 ### 验证范围
 
-调试版和正式版均通过同一组 **541 项单元测试**。在一部 Android 13 手机上通过 **3 项设备测试**，覆盖横竖屏五指操作、双摇杆同时旋转和后台恢复。另在正式版上核对了两根摇杆各转一圈的播放记录，以及设置页静音、振动开关和语言切换。
+**2.14.0 预览**　调试版和正式版各通过 546 项单元测试。Android 13 真机验证了六种布局的灰阶像素。通过实体 USB 线连接 Mac，运行两轮自动测试，核对按键、方向、摇杆、扳机、松手与重新接入。接收器的 8 项测试通过。尚未实测 Windows 虚拟驱动及游戏输入。
+
+**2.13.0 稳定版**　调试版和正式版均通过同一组 **541 项单元测试**。在一部 Android 13 手机上通过 **3 项设备测试**，覆盖横竖屏五指操作、双摇杆同时旋转和后台恢复。另在正式版上核对了两根摇杆各转一圈的播放记录，以及设置页静音、振动开关和语言切换。
 
 尚未在 Windows 和电视上逐款验证游戏，也没有测量端到端延迟或续航。连接真实主机后的断线重连、锁屏保持效果仍需按机型验证。
 
@@ -83,6 +96,7 @@ Windows 用 `gradlew.bat` 替换 `./gradlew`。输出文件在 `app/build/output
 | [触控与界面](app/src/main/java/com/dathaze/pocketpad/ui) | 摇杆、扳机、绘制、布局、设置与反馈 |
 | [三种音效](app/src/main/res/raw) | 48 kHz 单声道 WAV，时长 14 至 30 毫秒 |
 | [单元测试](app/src/test) · [设备测试](app/src/androidTest) | 输入边界、映射、多指操作和后台恢复 |
+| [USB 传输](app/src/main/java/com/dathaze/pocketpad/usb/UsbGamepad.kt) · [电脑接收器](wired) | 有线连接、心跳、按键释放与 Xbox 360 输入映射 |
 
 ## 来源与许可
 

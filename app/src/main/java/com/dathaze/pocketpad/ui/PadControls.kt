@@ -96,6 +96,9 @@ internal class PadControls(context: Context, var colors: PadPalette) {
         if (pressure > 0f) drawCircle(0f, 0f, radius * 1.06f,
             solid(ColorUtils.setAlphaComponent(tint ?: colors.primary, (pressure * 70).toInt())))
         drawRoundRect(-r, -r, r, r, corner, corner, solid(face))
+        if (colors.monochrome && !active) {
+            drawRoundRect(-r, -r, r, r, corner, corner, ink(colors.outline, r * 0.023f))
+        }
         if (symbol) {
             val s = r * 0.41f
             val pen = ink(text, r * 0.115f)
@@ -135,8 +138,12 @@ internal class PadControls(context: Context, var colors: PadPalette) {
         bounds.set(-hw, -hh, hw, hh)
         shape.rewind()
         shape.addRoundRect(bounds, corners, Path.Direction.CW)
-        val base = if (trigger) colors.secondary else colors.highest
-        val fg = if (trigger) colors.onSecondary else colors.text
+        val base = when {
+            colors.monochrome -> if (trigger) colors.highest else colors.raised
+            trigger -> colors.secondary
+            else -> colors.highest
+        }
+        val fg = if (trigger && !colors.monochrome) colors.onSecondary else colors.text
         val face = if (pressure > 0.4f) colors.primary else base
         val text = if (pressure > 0.4f) colors.onPrimary else fg
         drawPath(shape, solid(face))
@@ -257,9 +264,10 @@ internal class PadControls(context: Context, var colors: PadPalette) {
         val r = radius * (1f - 0.11f * pressure)
         scale(r, r)
         rotate(14f * pressure)
-        drawPath(cookie, solid(blend(colors.primary, colors.tertiary, pressure)))
+        val dark = colors.monochrome && pressure <= 0.4f
+        drawPath(cookie, solid(if (dark) colors.highest else blend(colors.primary, colors.tertiary, pressure)))
         rotate(-14f * pressure)
-        drawPath(house, solid(blend(colors.onPrimary, colors.onTertiary, pressure)))
+        drawPath(house, solid(if (dark) colors.text else blend(colors.onPrimary, colors.onTertiary, pressure)))
     }
 
     /** One continuous rounded cross with a short travel and independent diagonal indicators. */
@@ -309,7 +317,11 @@ internal class PadControls(context: Context, var colors: PadPalette) {
     ) = canvas.withTranslation(x, y) {
         if (radius <= 0f) return@withTranslation
         val accent = if (left) colors.primary else colors.secondary
-        val accentInk = if (left) colors.onPrimary else colors.onSecondary
+        val accentInk = when {
+            colors.monochrome -> colors.text
+            left -> colors.onPrimary
+            else -> colors.onSecondary
+        }
         val travel = radius * ControlGeometry.STICK_TRAVEL
         val dx = knobX / travel
         val dy = knobY / travel
@@ -336,7 +348,9 @@ internal class PadControls(context: Context, var colors: PadPalette) {
         translate(dx * PadBounds.STICK_OFFSET, dy * PadBounds.STICK_OFFSET)
         val cap = 0.58f - pressure * 0.038f
         drawCircle(0f, 0f, cap + 0.046f, solid(colors.surface))
-        drawCircle(0f, 0f, cap, solid(accent))
+        val capColor = if (colors.monochrome) blend(colors.highest, colors.outline, span * 0.42f) else accent
+        drawCircle(0f, 0f, cap, solid(capColor))
+        if (colors.monochrome) drawCircle(0f, 0f, cap, ink(accent, 0.015f))
         drawCircle(0f, 0f, cap - 0.085f, ink(ColorUtils.setAlphaComponent(accentInk, 44), 0.017f))
         drawPath(grip, solid(ColorUtils.setAlphaComponent(accentInk, 109)))
     }
