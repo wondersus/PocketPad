@@ -1,56 +1,41 @@
-# Installing PocketPad on your phone
+# 安装与配对
 
-Download: **https://github.com/Dathaze20/PocketPad/releases/latest** → tap `PocketPad.apk`
+[返回首页](../README.md) · [English](#english)
 
-Until PocketPad is published on the Play Store, Android treats it as an app from an unknown developer. Two safety screens can appear. Both are normal, and both are one-time.
+## 在手机上安装
 
-## 1. "App blocked to protect your device" (Google Play Protect)
+1. 用 Android 9 或更新的手机打开 [wondersus 的发布页](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)。在 **Assets** 下点 **PocketPad-2.13.0.apk**，这是可安装的应用。ZIP 是源代码，WAV 是试听文件。
+2. 从下载列表打开 APK，核对来源后按 Android 提示安装。如果手机提示文件不安全，先停下核对文件和来源，保留系统安全检查。
+3. 开启蓝牙，打开 PocketPad，按提示允许访问附近的设备。手机需要支持蓝牙 HID 设备模式，才能作为手柄使用。
 
-Play Protect blocks apps it hasn't seen before. Your own app is new to it, so it warns.
+**升级**　包名是 `com.dathaze.pocketpad.local`，可与上游版并存，布局设置各自保存。已装同签名的本分支旧版时，直接打开新版 APK 更新即可。应用不会联网自查版本。[查看数据说明](PRIVACY_POLICY.md)
 
-**Fix:** on that dialog, tap **More details** → **Install anyway**.
+## 第一次配对
 
-That option is present on current Android versions, and it is the whole fix. The "Install anyway" button is sometimes greyed out for a few seconds while Play Protect finishes scanning — wait a moment and it becomes tappable.
+1. 手机点顶部蓝牙状态 → **让电脑发现手机**，在系统弹窗中允许手机可见。
+2. Windows 打开蓝牙设置 → **添加设备 → 蓝牙**。电视打开蓝牙配件或游戏手柄配对页面。
+3. 选手机的蓝牙名称。确认双方显示的配对码相同后再配对。
+4. 如果只显示已配对，手机点 **连接 → 连接已配对设备**，选刚配好的设备。出现「已连接」再打开游戏。
 
-**Do not turn Play Protect off.** It is the scanner that protects every other app on the phone, and no install needs it disabled. If you cannot find "Install anyway":
+Windows 可按 **Win + R**，输入 `joy.cpl` 回车，选中手柄后点 **属性 → 测试**。逐个按键、转动两根摇杆、分别压下 LT 和 RT，最后松手检查是否回中。
 
-- Make sure you are tapping **More details** first — the option is hidden behind it, under the large "Got it" button.
-- Re-download the APK. A partial download can fail the scan.
-- Install from a different file app (Samsung **My Files** rather than the browser's download prompt, or the reverse).
-- Check the install permission in step 3 below; a missing permission can surface as a Play Protect-shaped dialog.
+## 遇到问题
 
-If none of that works, build the app yourself from source and install your own build (see the main README) rather than weakening the phone's security.
+| 现象 | 可以先试 |
+| --- | --- |
+| 电视看不到手机 | 保持电视在配对页，在手机端选「搜索附近设备」。也可在「设备类型」试用「手柄和键盘」或 Fire TV，部分设备仍可能过滤手机。 |
+| 换了设备类型后按键不对 | 主机会记住旧的按键格式。只在双方移除这组旧配对，然后重新配对。出现双重输入时检查「键盘映射」是否已关。 |
+| Windows 测试有反应，游戏没反应 | 检查游戏是否支持标准手柄。仅支持 XInput 的游戏可能需要额外映射。 |
+| 电脑唤醒后没有重连 | 手机点「连接已配对设备」，重新选择电脑。自动重试次数有限，手动断开后会停止。 |
+| 按键没有振动 | 先看「手柄 → 音效与振动」的强度，再检查手机设置中的触摸反馈。设置界面本身保持静音且不振动。 |
+| 想保持连接，又不想一直亮屏 | 「手柄 → 手感与连接 → 常规」打开「后台保持连接」，关闭「手柄界面常亮」。锁屏后无法点按手柄，系统也可能中止后台连接。 |
 
-## 2. "App not installed"
+## English
 
-Two possible causes:
+1. On an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
+2. Open PocketPad, enable Bluetooth and grant the requested nearby device permissions. Tap the Bluetooth status, then **Make phone visible**.
+3. Add the phone from the Bluetooth menu on your PC or TV. Confirm that both pairing codes match. If the connection does not start, tap **Link → Paired devices** and select the host.
+4. In Windows, press **Win + R**, enter `joy.cpl` and open **Properties → Test**. Test both sticks, both triggers and the buttons. Games that only support XInput may not respond.
+5. If your TV hides phones, try **Find nearby devices** on the phone while the TV is pairing. Under **Device type**, you can also try **Gamepad + keyboard** or **Fire TV**. After a device type change, remove the old pairing on both sides and pair again.
 
-- **Play Protect blocked it** — see step 1 above. This is the most common cause.
-- **An older PocketPad is still installed with a different signing key.** Builds before v1.4 were each signed with a throwaway key, so Android refuses to replace them.
-  **Fix:** long-press the PocketPad icon → **Uninstall**, then install the new APK. From v1.4 onward the signing key is stable, so future versions install straight over the top.
-
-## 3. "Install unknown apps" permission
-
-If tapping the APK does nothing, Android needs permission for the app you're browsing files with:
-
-**Settings → Apps → (My Files / Chrome — whichever you tapped the APK in) → Install unknown apps → Allow**
-
-## Why these warnings exist
-
-They protect people from apps that sideload malware. PocketPad talks Bluetooth to your TV and USB to a plugged-in controller; its only internet use is the update check you start yourself from the settings menu, described below. Android can't tell any of that until the app is signed by a Play-registered developer. Publishing to the Play Store (see [PLAY_STORE_CHECKLIST.md](PLAY_STORE_CHECKLIST.md)) removes these screens for good.
-
----
-
-## Already have PocketPad? Update from inside the app
-
-From **2.4.0** onwards you do not need this page to update. In PocketPad, open the settings menu and choose **Check for updates**.
-
-> **2.4.0 itself has to be installed from this page.** The build before it has no Check for updates button, so it cannot fetch one. Download the APK from the link at the top once; every update after that can be done from inside the app.
-
-It tells you the version you have, asks GitHub whether a newer one is published, and says so either way. If there is one, you get its version number and size and a **Download and install** button — nothing is downloaded until you tap it, and nothing is installed until Android's own installer asks you to confirm.
-
-The first time, Android asks you to allow PocketPad to install apps. That is the same one-time switch described in section 3 above, and the app offers to open it for you.
-
-**Your pairings, custom layouts, background picture, controller style and haptics are all kept.** An update installs over the existing app; there is no uninstall and nothing is reset.
-
-If the app says the release does not publish version information, that release was built before in-app updating existed — download the APK from the link at the top of this page once, and the next update will work from inside the app.
+This fork uses `com.dathaze.pocketpad.local` and installs alongside the upstream app. For updates, install a newer signed release of this fork over the previous version. No in-app update check runs.

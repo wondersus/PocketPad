@@ -1,55 +1,23 @@
-# PocketPad Privacy Policy
+# 权限与本地数据
 
-*Last updated: November 2026*
+适用于 [wondersus/PocketPad](https://github.com/wondersus/PocketPad) 2.13.0，包名为 `com.dathaze.pocketpad.local`。[English](#english)
 
-PocketPad turns your phone into a Bluetooth game controller. Everything it does for you as a controller happens on your device.
+- **蓝牙与附近设备** 用于发现、配对和连接。操作手柄时，手机将按键、方向和摇杆等输入通过蓝牙发送至所连接的设备。启用键盘映射后也可发送相应的按键事件。请核对配对码，只连接你信任的设备。
+- **保存的设置** 包括布局、手感、语言、主题、反馈偏好和上次成功连接的设备标识。应用在手机上保存这些信息以便下次使用。系统另行管理蓝牙配对记录。
+- **可选图片和 USB** 只有选择照片背景时才需要从系统选择器打开指定图片。若通过 USB 连接支持的外部手柄，Android 可能会请求访问该 USB 设备。
+- **振动与后台运行** 用于本地触觉反馈和保持蓝牙连接。手柄音效使用打包的音频文件，无需麦克风。
+- **网络** 正式安装包没有声明互联网权限。此版本没有应用内更新检查。用浏览器访问 GitHub 或使用系统相册中的云端照片时，网络访问由相应服务处理。
 
-## Data we collect
+在系统应用设置里清除应用数据会重置本地配置。要移除蓝牙配对，请在系统蓝牙设置中单独取消配对。
 
-**None.** PocketPad does not collect, store, transmit, sell, or share any personal data. There is no analytics, no advertising, no account, and no tracking of any kind.
+## English
 
-## Network access
+This notice covers the signed wondersus build of PocketPad 2.13.0.
 
-PocketPad uses the internet for exactly one thing: **checking whether a newer PocketPad has been released**. That happens two ways.
+- Bluetooth permissions allow discovery, pairing and delivery of controller reports to the connected host. Optional keyboard mapping sends corresponding key events. Pair only with devices you trust.
+- The phone stores preferences, layouts, tuning, appearance, language, feedback settings and the last successful host identifier. Android manages Bluetooth bonds separately.
+- A custom background uses a picture you select through the system picker. Optional USB controller support may prompt for access to the attached device.
+- Vibration provides local feedback. A foreground service helps maintain Bluetooth connections. Sounds are bundled in the app and require no microphone.
+- The release APK declares no Internet permission and performs no in-app update check. Your browser or photo provider may use the network separately.
 
-**When you ask.** **Settings → Check for updates** always makes a fresh request, whenever you tap it.
-
-**Automatically, at most once a day.** A few seconds after you open PocketPad, it quietly asks GitHub the same question. If you already have the newest version it says nothing at all. If a newer one is published it shows a small strip at the bottom of the screen with the version and download size, which you can dismiss — dismissing hides that version for 24 hours.
-
-- The automatic check makes **at most one request per 24 hours**, and remembers the answer so reopening the app inside that window needs no request at all.
-- It runs a few seconds after launch so it never competes with startup or with the Bluetooth connection, and it never interrupts a game.
-- **Nothing downloads or installs by itself, ever.** The strip and the menu both open the same confirmation dialog, and the download only starts when you press it.
-- There is **no background polling** — nothing runs when the app is closed — and **no system notification**. PocketPad does not ask for notification permission. The strip is a view inside the app.
-- Being offline, GitHub being unavailable, or hitting a rate limit are all ignored silently and never shown to you.
-- You can avoid the automatic request entirely by denying the app network access in Android's settings; everything else in PocketPad keeps working, because nothing else uses the network.
-- It asks `api.github.com` for this project's newest public release, reads the version it publishes, and — only if you then tap **Download and install** — downloads the APK from GitHub.
-- The request is an ordinary public one. It carries no identifier for you or your phone: no account, no device ID, no advertising ID, no installation ID. GitHub sees it the same way it sees anyone opening the releases page, which includes your IP address, as any web request does.
-- **Nothing is uploaded.** No button presses, no controller input, no custom layouts, no background pictures, no Bluetooth addresses, no settings, no files. The traffic goes one way: a version number and an APK come down.
-
-**Your controller input never touches the network.** Button presses travel over the Bluetooth HID link to the device you paired with, and over USB from a controller you plug in — exactly as before. The updater has nothing to do with it and cannot see it.
-
-## Permissions we use and why
-
-- **Bluetooth (Connect / Advertise):** used solely to pair with and send controller input to the device you choose (TV, tablet, PC). No Bluetooth information leaves your phone.
-- **USB host access:** used solely to read input from a game controller you physically plug into your phone.
-- **Vibration:** used solely for haptic button feedback.
-- **Internet:** used solely for the update checks described above — the one you tap and the once-a-day automatic one. Nothing else in the app reaches the network.
-- **Request install packages:** used solely to hand a downloaded PocketPad update to Android's own installer, which always asks you to confirm. PocketPad cannot install anything silently, and it will not install a file that is not PocketPad, is not newer than what you have, or does not match the checksum the release published.
-
-## Data stored on your device
-
-PocketPad remembers only your preferences (chosen controller style, custom layouts, background picture, vibration level, the Bluetooth address of the last device you connected to, and — for the update notice — when it last checked, which version it found, and which version you dismissed) in the app's private storage on your phone. Uninstalling the app deletes it. Installing an update does not — an update keeps all of it.
-
-A downloaded update is written to the app's private cache and replaced by the next one. Nothing else on your phone is shared with any other app.
-
-## Children
-
-PocketPad collects no data from anyone, including children.
-
-## Contact
-
-Questions? Open an issue at https://github.com/Dathaze20/PocketPad/issues
-
----
-
-*To publish this policy for the Play Store: enable GitHub Pages on this repository (Settings → Pages → deploy from branch → main → /docs) and use the resulting URL in the Play Console.*
+Clearing app data resets local preferences. To remove Bluetooth bonds, forget the device in system Bluetooth settings.

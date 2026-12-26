@@ -1,0 +1,66 @@
+# PocketPad
+
+[简体中文](README.md) · **English**
+
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.13.0 belong to this fork.
+
+Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
+
+**[Download v2.13.0 for Android](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)** · [Setup and pairing](docs/INSTALL.md#english) · [Listen to the clicks](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)
+
+![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/gamepad.png)
+
+## Turn a stick to hear the clicks
+
+Roll either stick in a circle. You’ll hear a light click about every 30 degrees, or twelve steps per slow turn. Return to center to start fresh. Small movements stay quiet, and fast turns skip excess clicks so the sound keeps up with your thumb.
+
+Buttons have a short, distinct tap. A stick reaching the rim or a trigger hitting full travel gives a deeper bump. The three original sounds play locally. Rotation clicks don’t trigger a vibration on every step.
+
+Under **Settings → Pad → Sound & vibration**, choose the volume and vibration strength independently, or turn either off. You can also disable vibration at the limits of stick and trigger travel. Button vibration follows Android’s touch feedback setting. Only the virtual controls produce feedback. Menus, sliders and the layout editor stay quiet.
+
+![English Sound and vibration panel with separate controls for click volume, vibration strength and end stops](docs/screenshots/feedback-en.png)
+
+## Make it fit
+
+- **Six layouts.** Preview a layout, move individual buttons and resize them to fit your reach. Portrait and landscape layouts leave room for the display cutout reported by Android.
+- **Two independent sticks.** Tune the center dead zone, sensitivity and response curve separately. Try a gentler right stick for small aiming corrections.
+- **Analog triggers.** Tap for full pressure or switch to racing mode and slide down to accelerate or brake gradually.
+- **A quieter screen.** Choose from six color palettes and four solid backgrounds. Hold the preview control to see the result on your pad.
+- **Two languages.** Use the language button at the top of Settings to choose English, Simplified Chinese or the system default.
+
+## Connect and play
+
+1. Use a phone running **Android 9 or later** with Bluetooth HID Device support. This is the Android feature that lets a phone act as an input device.
+2. Turn on Bluetooth, grant the requested nearby device permissions and tap the Bluetooth status at the top of the pad.
+3. Make the phone discoverable, add it from the host’s Bluetooth menu and confirm the pairing code on both devices. If already paired, choose the host from the paired device list.
+4. On Windows, press **Win + R**, enter `joy.cpl` and open the controller’s **Properties → Test** page. Check both sticks, both triggers and the buttons before launching a game.
+
+After a successful connection, PocketPad remembers the host. If the link drops, it retries up to seven times with increasing delays. Disconnecting manually stops automatic retries.
+
+### Compatibility and limits
+
+PocketPad presents a standard Bluetooth HID gamepad. The Xbox-style layout changes the touchscreen controls. Games that require Microsoft XInput may ignore the pad, and some TVs filter out phones during pairing. Feedback comes from your touches. Games cannot send rumble commands to the phone.
+
+Background mode can keep the Bluetooth link active while the screen is off. Android battery restrictions can interrupt it, and a locked touchscreen cannot receive game input. You can keep the display awake during play.
+
+## What we tested
+
+- **541 unit tests** passed in both debug and release builds.
+- **Three device tests** passed on an Android 13 phone, covering five-finger input in portrait and landscape, simultaneous stick rotation and recovery after returning from the background.
+- **Still unverified** on this fork are Windows and TV gameplay, real host reconnection, a live connection through screen lock, end-to-end latency and battery life.
+
+## Build from source
+
+Use JDK 17 and Android SDK 36. From the repository root, run the following on macOS or Linux.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+On Windows, use `gradlew.bat` in place of `./gradlew`. The debug APK appears at `app/build/outputs/apk/debug/app-debug.apk`. It uses a separate application ID from the signed release. Release signing keys are kept outside this repository.
+
+## Credits and licensing
+
+[wondersus/PocketPad](https://github.com/wondersus/PocketPad) is an independent fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad/tree/ea58a16) v2.10.0. Thanks to Dathaze20 for the original Android controller and Bluetooth implementation. The rhythm of the rotation clicks was inspired by the [iPod classic Click Wheel](https://cdsassets.apple.com/live/6GJYWVAV/user/ma1195_ipod_classic_160gb_user_guide.pdf#page=9).
+
+PocketPad is distributed under the [MIT License](LICENSE). The bundled Google Sans subset is covered by the [SIL Open Font License](app/src/main/assets/licenses/GoogleSans-OFL.txt). See the [privacy policy](docs/PRIVACY_POLICY.md) for details about permissions and local data.

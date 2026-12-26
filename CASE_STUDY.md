@@ -1,3 +1,9 @@
+> **上游历史资料 · Upstream archive**
+>
+> 本文记录 [Dathaze20 的原项目](https://github.com/Dathaze20/PocketPad/blob/ea58a160fd25a83b40d2ed605568e90c37d38963/CASE_STUDY.md)。本分支的安装与发布信息请看 [首页](README.md)。
+>
+> These notes describe the original project. See the [fork README](README.md) for the current build.
+
 # Case Study: PocketPad
 
 *Facts below describe **v2.6.0** (November 2026). Test counts and compatibility will change as testing continues; the [README](README.md) is always current.*
