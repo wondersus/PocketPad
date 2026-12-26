@@ -2,10 +2,13 @@ package com.dathaze.pocketpad.ui
 
 import android.Manifest
 import android.app.Dialog
+import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.ImageView
 import androidx.core.view.descendants
 import androidx.test.core.app.ActivityScenario
@@ -38,6 +41,45 @@ class GripRotationTest {
         .apply { isAccessible = true }
     private val dialogField = SettingsSheet::class.java.getDeclaredField("dialog")
         .apply { isAccessible = true }
+
+    @Test fun slideSwitchAppliesImmediatelyAndSurvivesRelaunch() {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        fun visitSettings(change: (ControllerView, CheckBox) -> Unit) {
+            val intent = Intent(runner.targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val activity = runner.startActivitySync(intent) as MainActivity
+            runner.runOnMainSync {
+                try {
+                    activity.onOpenSettings()
+                    val sheet = getSheet.invoke(activity)
+                    val root = (dialogField.get(sheet) as Dialog).window!!.decorView as ViewGroup
+                    val views = root.descendants
+                    views.first { it.contentDescription == activity.getString(R.string.sheet_group_controller) }
+                        .performClick()
+                    val toggle = views.filterIsInstance<CheckBox>()
+                        .single { it.text.toString() == activity.getString(R.string.slide_face_buttons) }
+                    assertTrue(!toggle.isHapticFeedbackEnabled && !toggle.isSoundEffectsEnabled)
+                    change(activity.findViewById(R.id.controller), toggle)
+                } finally {
+                    activity.finish()
+                }
+            }
+            runner.waitForIdleSync()
+        }
+        var original = InputTuning()
+        visitSettings { pad, toggle ->
+            original = pad.tuning
+            assertEquals(original.slideButtons, toggle.isChecked)
+            toggle.performClick()
+            assertEquals(original.copy(slideButtons = !original.slideButtons), pad.tuning)
+        }
+        visitSettings { pad, toggle ->
+            assertEquals(!original.slideButtons, toggle.isChecked)
+            assertEquals(toggle.isChecked, pad.tuning.slideButtons)
+            toggle.performClick()
+            assertEquals(original, pad.tuning)
+        }
+    }
 
     @Test fun gripSurvivesRecreationAndResetsAfterFinish() {
         val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver

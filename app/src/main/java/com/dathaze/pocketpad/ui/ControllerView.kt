@@ -150,11 +150,11 @@ class ControllerView @JvmOverloads constructor(
         override var pointerId = -1
             set(value) {
                 if (value != field) {
+                    if ((field < 0) != (value < 0)) animatePress(value >= 0)
                     field = value
-                    animatePress(value >= 0)
                 }
             }
-        open val pressed: Boolean get() = pointerId != -1
+        override val pressed: Boolean get() = pointerId != -1
 
         private var pressedAt = 0L
         private var releasedAt = 0L
@@ -226,6 +226,8 @@ class ControllerView @JvmOverloads constructor(
         val isHome: Boolean = false
     ) : Control() {
         override val editName: String get() = label
+        override val slides get() = this === faceTop || this === faceBottom ||
+            this === faceRight || this === faceLeft
 
         private val longPressRunnable = Runnable {
             if (linkState != LinkState.CONNECTED) {
@@ -255,7 +257,8 @@ class ControllerView @JvmOverloads constructor(
             // Deliver the input before playing either local effect.
             notifyChanged()
             triggerLimit?.reset()
-            pressFeedback(isShoulder && triggerLimit?.trigger(triggerLevel) == true)
+            if (slides) padFeedback(Cue.PAD_KEY)
+            else pressFeedback(isShoulder && triggerLimit?.trigger(triggerLevel) == true)
             if (isHome && linkState != LinkState.CONNECTED) {
                 homeDownAt = SystemClock.uptimeMillis()
                 postDelayed(longPressRunnable, 700)
@@ -280,8 +283,7 @@ class ControllerView @JvmOverloads constructor(
                 }
                 return
             }
-            // Let a thumb drift a little, but release a button it clearly left. Never
-            // transfer that pointer to a neighbour, and do not cancel other fingers.
+            // Captured buttons tolerate a little thumb drift.
             val inside = if (inBounds) hypot(x - cx, y - cy) <= radius * 1.45f else contains(x, y)
             if (inside == inBounds) return
             inBounds = inside
@@ -292,10 +294,11 @@ class ControllerView @JvmOverloads constructor(
             }
             touchState.setButton(buttonIndex, inside)
             notifyChanged()
-            if (inside) queueCue(Cue.PRESS)
+            if (inside) queueCue(if (slides) Cue.PAD_KEY else Cue.PRESS)
         }
 
         override fun onUp() {
+            if (slides && !inBounds) return
             if (isHome) {
                 homeDownAt = 0L
                 removeCallbacks(longPressRunnable)
@@ -365,8 +368,7 @@ class ControllerView @JvmOverloads constructor(
                 skin == Skin.XBOX && (this === btnShare || this === btnOptions) ->
                     controls.utility(canvas, cx, cy, radius, force, this === btnOptions)
                 else -> {
-                    val face = this === faceTop || this === faceBottom ||
-                        this === faceRight || this === faceLeft
+                    val face = slides
                     val color = when {
                         face -> palette.buttonTint(labelColor)
                         this === touchFire -> palette.buttonTint(palette.tertiary)
@@ -569,7 +571,7 @@ class ControllerView @JvmOverloads constructor(
                 touchState.hat = newHat
                 notifyChanged()
                 if (newHat != HidConstants.HAT_NEUTRAL) {
-                    if (first) pressFeedback() else queueCue(Cue.TICK)
+                    padFeedback(if (first) Cue.PAD_KEY else Cue.DIRECTION)
                 }
             }
         }
@@ -744,6 +746,7 @@ class ControllerView @JvmOverloads constructor(
         get() = 12f * resources.displayMetrics.density
 
     private var activeControls: List<Control> = emptyList()
+    private var faceKeys = emptyArray<Control>()
 
     // ---------------------------------------------------- custom layouts
 
@@ -1065,6 +1068,20 @@ class ControllerView @JvmOverloads constructor(
                 )
             }
         }
+        faceKeys = activeControls.filter { it.slides }.toTypedArray()
+    }
+
+    private fun faceAt(current: TouchContacts.Target?, x: Float, y: Float): Control? {
+        var nearest: Control? = null
+        var best = Float.MAX_VALUE
+        for (key in faceKeys) {
+            val score = ControlGeometry.faceScore(x - key.cx, y - key.cy, key.radius, key === current)
+            if (score < best && ControlGeometry.isHit(score)) {
+                nearest = key
+                best = score
+            }
+        }
+        return nearest
     }
 
     /**
@@ -1079,7 +1096,8 @@ class ControllerView @JvmOverloads constructor(
         var best: Control? = null
         var bestScore = Float.MAX_VALUE
         for (control in activeControls) {
-            if (control.pointerId != -1 || control.claimsLeftovers) continue
+            if (control.claimsLeftovers) continue
+            if (control.pointerId != -1 && (isEditingLayout || !control.slides)) continue
             val score = ControlGeometry.hitScore(x - control.cx, y - control.cy, control.radius)
             if (score >= bestScore) continue
             if (!ControlGeometry.isHit(score) &&
@@ -1579,17 +1597,23 @@ class ControllerView @JvmOverloads constructor(
                 }
                 val index = event.actionIndex
                 contacts.down(
-                    event.getPointerId(index), event.getX(index), event.getY(index), ::pickControlAt
+                    event.getPointerId(index), event.getX(index), event.getY(index),
+                    allowSlides = tuning.slideButtons && faceKeys.isNotEmpty(), pick = ::pickControlAt
                 )
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (contacts.count == 0) return true
-                // All axes in one sample belong in one report. Never coalesce a down with up.
-                beginBatch()
-                contacts.update(event::findPointerIndex) { target, index ->
-                    target.onMove(event.getX(index), event.getY(index))
+                // Android can batch an entire pass across a key into one move. Keep those edges
+                // without replaying stale analog values or moving the shooter camera twice.
+                if (contacts.slideCount > 0) for (sample in 0 until event.historySize) {
+                    beginBatch()
+                    contacts.update(event::findPointerIndex, { event.getHistoricalX(it, sample) },
+                        { event.getHistoricalY(it, sample) }, slidesOnly = true, pickSlide = ::faceAt)
+                    endBatch()
                 }
+                beginBatch()
+                contacts.update(event::findPointerIndex, event::getX, event::getY, pickSlide = ::faceAt)
                 endBatch()
                 invalidate()
             }
@@ -1724,6 +1748,13 @@ class ControllerView @JvmOverloads constructor(
     private var pendingCue: Cue? = null
     private var pendingSound: Cue? = null
 
+    private fun padFeedback(cue: Cue) {
+        if (batching) queueCue(cue) else {
+            onClickSound?.invoke(PadClick.KEY)
+            haptics.play(cue)
+        }
+    }
+
     private fun pressFeedback(reachedStop: Boolean = false) {
         onClickSound?.invoke(if (reachedStop) PadClick.STOP else PadClick.KEY)
         if (reachedStop && haptics.stopsEnabled) haptics.play(Cue.STOP) else haptics.press()
@@ -1754,8 +1785,8 @@ class ControllerView @JvmOverloads constructor(
         }
         pendingSound?.let { cue ->
             onClickSound?.invoke(when (cue) {
-                Cue.TICK -> PadClick.TICK
-                Cue.PRESS -> PadClick.KEY
+                Cue.TICK, Cue.DIRECTION -> PadClick.TICK
+                Cue.PRESS, Cue.PAD_KEY -> PadClick.KEY
                 Cue.STOP -> PadClick.STOP
             })
         }

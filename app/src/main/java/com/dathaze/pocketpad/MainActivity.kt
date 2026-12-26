@@ -644,6 +644,12 @@ class MainActivity : AppCompatActivity(),
     private val settingsHost = object : SettingsSheet.Host {
         override fun portrait() = portraitGrip
         override fun onRotateGrip() = setPortraitGrip(!portraitGrip)
+        override fun faceSliding() = controllerView.tuning.slideButtons
+        override fun setFaceSliding(enabled: Boolean) {
+            val next = controllerView.tuning.copy(slideButtons = enabled)
+            controllerView.tuning = next
+            next.save(getPreferences(MODE_PRIVATE))
+        }
 
         /**
          * Only ever the device the HID profile reports as connected right now.

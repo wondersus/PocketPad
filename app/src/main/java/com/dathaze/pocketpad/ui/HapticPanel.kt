@@ -265,6 +265,7 @@ internal class HapticPanel(
             !enabled && clicks.volume == ClickVolume.OFF -> R.string.feedback_disabled
             !motor.available -> R.string.haptics_no_motor
             !enabled -> R.string.haptics_off_note
+            disabled && android.os.Build.VERSION.SDK_INT < 33 -> R.string.haptics_touch_off
             disabled -> R.string.haptics_system_off
             else -> R.string.haptics_note
         })

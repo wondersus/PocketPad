@@ -26,6 +26,8 @@ class SettingsSheet(private val activity: Activity) {
     interface Host {
         fun portrait(): Boolean
         fun onRotateGrip()
+        fun faceSliding(): Boolean
+        fun setFaceSliding(enabled: Boolean)
         /** The connected device's name, or null when nothing is connected right now. */
         fun connectedDeviceName(): String?
         fun controllerStyleLabel(): String
@@ -354,6 +356,21 @@ class SettingsSheet(private val activity: Activity) {
                 row(R.drawable.ic_pp_gamepad, R.string.action_skin, value = host.controllerStyleLabel(), pair = layout,
                     action = host::onChooseStyle)
                 row(R.drawable.ic_pp_move, R.string.action_edit_layout, pair = layout, action = host::onMoveButtons)
+                val slide = TuningSwitch(activity, palette, host.faceSliding(), host::setFaceSliding).apply {
+                    setText(R.string.slide_face_buttons)
+                    padType(18, 580, palette.text)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    minHeight = dp(if (panel.compact) 52 else 62)
+                    val glyph = AppCompatResources.getDrawable(activity, R.drawable.ic_pp_slide)?.mutate()
+                    glyph?.setBounds(0, 0, dp(26), dp(26))
+                    glyph?.setTint(palette.primary)
+                    setCompoundDrawablesRelative(glyph, null, null, null)
+                    compoundDrawablePadding = dp(15)
+                    val inset = if (panel.compact) 15 else if (panel.wide) 23 else 18
+                    setPadding(dp(inset), dp(8), dp(80), dp(8))
+                    tapFill(palette.raised, palette.primary, 7)
+                }
+                list.addView(slide, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f).apply { topMargin = dp(4) })
                 val pair = pairedRow()
                 row(R.drawable.ic_pp_vibration, R.string.action_haptics,
                     pair = pair, last = pair != null, action = host::onChooseVibration)

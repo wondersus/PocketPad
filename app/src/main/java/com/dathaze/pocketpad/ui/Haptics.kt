@@ -66,7 +66,7 @@ class Haptics(context: Context) {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private object Usage {
         val touch = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
-        val stop = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_PHYSICAL_EMULATION)
+        val mechanical = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_PHYSICAL_EMULATION)
     }
 
     fun press() = play(Cue.PRESS)
@@ -81,7 +81,7 @@ class Haptics(context: Context) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 // Android applies the user's intensity and mute setting separately for each usage.
-                motor.vibrate(effect, if (cue == Cue.STOP) Usage.stop else Usage.touch)
+                motor.vibrate(effect, if (cue.mechanical) Usage.mechanical else Usage.touch)
             } else if (enabledBySystem) {
                 motor.vibrate(effect, touchAudio)
             }
@@ -97,7 +97,9 @@ internal enum class Pulse(val durationMs: Long, val strength: Int) {
 }
 
 internal enum class Cue {
-    TICK, PRESS, STOP;
+    TICK, PRESS, DIRECTION, PAD_KEY, STOP;
+
+    val mechanical get() = this == PAD_KEY || this == DIRECTION || this == STOP
 
     fun merge(previous: Cue?, stopsEnabled: Boolean): Cue? {
         if (this == STOP && !stopsEnabled) return previous
@@ -108,18 +110,18 @@ internal enum class Cue {
         Haptics.Level.OFF -> null
         Haptics.Level.LIGHT -> when (this) {
             TICK -> Pulse.SOFT
-            PRESS -> Pulse.LIGHT
-            STOP -> Pulse.MEDIUM
+            PRESS, DIRECTION -> Pulse.LIGHT
+            PAD_KEY, STOP -> Pulse.MEDIUM
         }
         Haptics.Level.MEDIUM -> when (this) {
             TICK -> Pulse.LIGHT
-            PRESS -> Pulse.MEDIUM
-            STOP -> Pulse.FIRM
+            PRESS, DIRECTION -> Pulse.MEDIUM
+            PAD_KEY, STOP -> Pulse.FIRM
         }
         Haptics.Level.STRONG -> when (this) {
             TICK -> Pulse.MEDIUM
-            PRESS -> Pulse.FIRM
-            STOP -> Pulse.STRONG
+            PRESS, DIRECTION -> Pulse.FIRM
+            PAD_KEY, STOP -> Pulse.STRONG
         }
     }
 }
@@ -127,15 +129,20 @@ internal enum class Cue {
 internal class HapticCadence {
     private var lastTouch = -1000L
     private var lastStop = -1000L
+    private var lastKey = -1000L
 
     fun allow(cue: Cue, now: Long): Boolean {
         // A system-muted tap must not consume the next physical limit event.
         if (cue == Cue.STOP) {
             if (now - lastStop < 80L) return false
             lastStop = now
+        } else if (cue.mechanical) {
+            val spacing = if (cue == Cue.DIRECTION) 35L else 24L
+            if (now - maxOf(lastKey, lastStop) < spacing) return false
+            lastKey = now
         } else {
             val spacing = if (cue == Cue.PRESS) 28L else 64L
-            if (now - maxOf(lastTouch, lastStop) < spacing) return false
+            if (now - maxOf(lastTouch, lastStop, lastKey) < spacing) return false
             lastTouch = now
         }
         return true

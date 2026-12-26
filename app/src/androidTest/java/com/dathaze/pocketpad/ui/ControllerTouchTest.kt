@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.dathaze.pocketpad.MainActivity
 import com.dathaze.pocketpad.R
@@ -67,11 +68,27 @@ class ControllerTouchTest {
 
     @Test fun portraitMultitouch() = exercise(landscape = false)
 
-    @Test fun landscapeIndependentTriggers() = exercise(landscape = true, triggersOnly = true)
+    @Test fun landscapeIndependentTriggers() = exercise(landscape = true, check = Check.TRIGGERS)
 
-    @Test fun portraitIndependentTriggers() = exercise(landscape = false, triggersOnly = true)
+    @Test fun portraitIndependentTriggers() = exercise(landscape = false, check = Check.TRIGGERS)
 
-    private fun exercise(landscape: Boolean, triggersOnly: Boolean = false) {
+    @Test fun landscapeFaceButtonSlides() = exerciseSlides(910, 420)
+
+    @Test fun portraitFaceButtonSlides() = exerciseSlides(420, 910)
+
+    private fun exerciseSlides(width: Int, height: Int) {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        runner.runOnMainSync {
+            val pad = ControllerView(runner.targetContext)
+            val density = pad.resources.displayMetrics.density
+            pad.layout(0, 0, (width * density).toInt(), (height * density).toInt())
+            testPad(pad, Check.SLIDES)
+        }
+    }
+
+    private enum class Check { MULTITOUCH, TRIGGERS, SLIDES }
+
+    private fun exercise(landscape: Boolean, check: Check = Check.MULTITOUCH) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             var original = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             scenario.onActivity { activity ->
@@ -88,7 +105,7 @@ class ControllerTouchTest {
                         if (pad.isLaidOut && !pad.isLayoutRequested && pad.hasWindowFocus() &&
                             (pad.width > pad.height) == landscape
                         ) {
-                            testPad(pad, triggersOnly)
+                            testPad(pad, check)
                             tested = true
                         }
                     }
@@ -102,18 +119,18 @@ class ControllerTouchTest {
         }
     }
 
-    private fun testPad(pad: ControllerView, triggersOnly: Boolean) {
+    private fun testPad(pad: ControllerView, check: Check) {
         val oldListener = pad.listener
         val oldSkin = pad.skin
         val oldTuning = pad.tuning
         val oldHaptics = pad.haptics.level
         val oldSound = pad.onClickSound
         val clicks = mutableListOf<PadClick>()
-        var sent = 0
+        val reports = mutableListOf<Int>()
         var settingsOpened = false
         // Observe the real view without transmitting synthetic button presses to a paired host.
         pad.listener = object : ControllerView.Listener {
-            override fun onTouchStateChanged() { sent++ }
+            override fun onTouchStateChanged() { reports.add(pad.touchState.buttons) }
             override fun onOpenSettings() { settingsOpened = true }
             override fun onHomeLongPress() = Unit
         }
@@ -124,9 +141,10 @@ class ControllerTouchTest {
             pad.tuning = InputTuning()
             val state = pad.touchState
             val input = Fingers(pad)
-            if (triggersOnly) {
-                testTriggers(pad, input) { sent }
-                return
+            when (check) {
+                Check.TRIGGERS -> return testTriggers(pad, input) { reports.size }
+                Check.SLIDES -> return testSlides(pad, input, reports, clicks)
+                Check.MULTITOUCH -> Unit
             }
             val left = input.onControl("lstick", 11)
             val right = input.onControl("rstick", 2)
@@ -143,9 +161,9 @@ class ControllerTouchTest {
             assertTrue(state.isPressed(HidConstants.BTN_CROSS))
             assertEquals(255, state.lt)
             assertEquals(255, state.rt)
-            val beforeMove = sent
+            val beforeMove = reports.size
             input.move(pressedLeft, a, pressedRight, lt, rt)
-            assertEquals(beforeMove + 1, sent)
+            assertEquals(beforeMove + 1, reports.size)
             assertEquals(255, state.lx)
             assertEquals(128, state.ly)
             assertEquals(128, state.rx)
@@ -200,7 +218,7 @@ class ControllerTouchTest {
             assertArrayEquals(GamepadState().toReport(), state.toReport())
 
             input.down(a)
-            input.move(a.copy(x = a.x - 2 * a.radius))
+            input.move(input.faceGap(a.id))
             assertEquals(0, state.buttons)
             input.move(a)
             assertTrue(state.isPressed(HidConstants.BTN_CROSS))
@@ -216,6 +234,134 @@ class ControllerTouchTest {
             pad.onClickSound = oldSound
             pad.listener = oldListener
         }
+    }
+
+    private fun testSlides(
+        pad: ControllerView, input: Fingers, reports: MutableList<Int>, clicks: MutableList<PadClick>
+    ) {
+        val state = pad.touchState
+        val a = input.onControl("fbottom", 19)
+        val b = input.onControl("fright", a.id)
+        val x = input.onControl("fleft", a.id)
+        val y = input.onControl("ftop", a.id)
+        val gap = input.faceGap(a.id)
+        val blank = a.copy(x = pad.width * .96f, y = pad.height * .96f)
+        val cross = 1 shl HidConstants.BTN_CROSS
+        val circle = 1 shl HidConstants.BTN_CIRCLE
+        val triangle = 1 shl HidConstants.BTN_TRIANGLE
+        val square = 1 shl HidConstants.BTN_SQUARE
+        fun neutral() = assertArrayEquals(GamepadState().toReport(), state.toReport())
+
+        val tactile = InstrumentationRegistry.getArguments().getString("tactile").toBoolean()
+        fun pauseForMotor() { if (tactile) SystemClock.sleep(65) }
+        if (tactile) pad.haptics.level = Haptics.Level.LIGHT
+        val dpad = input.onControl("dpad", a.id)
+        val up = dpad.copy(y = dpad.y - .7f * dpad.radius)
+        val right = dpad.copy(x = dpad.x + .7f * dpad.radius)
+        input.down(up)
+        pauseForMotor()
+        input.move(right)
+        pauseForMotor()
+        input.move(right)
+        input.lift(right)
+        assertEquals(listOf(PadClick.KEY, PadClick.TICK), clicks)
+        neutral()
+
+        // A single moving finger never emits an intermediate release or two held buttons.
+        reports.clear()
+        clicks.clear()
+        input.down(a)
+        pauseForMotor()
+        input.move(b)
+        pauseForMotor()
+        input.move(y)
+        pauseForMotor()
+        input.move(x)
+        pauseForMotor()
+        assertEquals(listOf(cross, circle, triangle, square), reports)
+        repeat(3) { input.move(x) }
+        input.move(gap)
+        neutral()
+        input.lift(gap)
+        assertEquals(List(4) { PadClick.KEY }, clicks)
+        pad.haptics.level = Haptics.Level.OFF
+
+        for (start in listOf(gap, blank)) {
+            clicks.clear()
+            input.down(start)
+            neutral()
+            input.move(a)
+            assertEquals(cross, state.buttons)
+            input.move(a)
+            input.cancel()
+            neutral()
+            assertEquals(listOf(PadClick.KEY), clicks)
+        }
+
+        reports.clear()
+        input.down(gap)
+        input.sweep(a, gap)
+        input.lift(gap)
+        assertEquals(listOf(cross, 0), reports)
+
+        // The second finger enters the first finger's button, then lifts before its owner.
+        val owner = b.copy(id = 3)
+        input.down(owner)
+        input.down(a)
+        assertEquals(cross or circle, state.buttons)
+        clicks.clear()
+        input.move(b.copy(x = b.x + b.radius * .25f), owner)
+        assertEquals(circle, state.buttons)
+        input.lift(b)
+        assertEquals(circle, state.buttons)
+        assertTrue(clicks.isEmpty())
+        input.move(x.copy(id = owner.id))
+        assertEquals(square, state.buttons)
+        input.cancel()
+        neutral()
+
+        input.down(owner)
+        input.down(a)
+        clicks.clear()
+        input.move(b, owner)
+        input.lift(owner)
+        assertEquals(circle, state.buttons)
+        assertTrue(clicks.isEmpty())
+        input.lift(b)
+        neutral()
+
+        pad.tuning = pad.tuning.copy(slideButtons = false)
+        input.down(a)
+        input.move(b)
+        neutral()
+        input.move(a)
+        assertEquals(cross, state.buttons)
+        input.move(b)
+        input.down(a.copy(id = owner.id))
+        assertEquals(cross, state.buttons)
+        input.lift(a)
+        assertEquals(cross, state.buttons)
+        input.lift(a.copy(id = owner.id))
+        neutral()
+        input.down(gap)
+        input.move(b)
+        neutral()
+        input.lift(b)
+        pad.tuning = pad.tuning.copy(slideButtons = true)
+
+        // Dragging a stick or trigger across the diamond must keep its original assignment.
+        val stick = input.onControl("lstick", 11)
+        val trigger = input.onControl("r2", 7)
+        input.down(stick)
+        input.down(trigger)
+        clicks.clear()
+        input.move(a.copy(id = trigger.id), x.copy(id = stick.id))
+        assertTrue(state.lx > 128)
+        assertEquals(255, state.rt)
+        assertEquals(1 shl HidConstants.BTN_R2, state.buttons)
+        assertTrue(PadClick.KEY !in clicks)
+        input.cancel()
+        neutral()
     }
 
     private fun testTriggers(pad: ControllerView, input: Fingers, reports: () -> Int) {
@@ -306,6 +452,12 @@ class ControllerTouchTest {
             return Finger(id, read("getCx"), read("getCy"), read("getRadius"))
         }
 
+        fun faceGap(id: Int): Finger {
+            val top = onControl("ftop", id)
+            val bottom = onControl("fbottom", id)
+            return top.copy(x = (top.x + bottom.x) / 2f, y = (top.y + bottom.y) / 2f)
+        }
+
         fun pull(point: Finger, fraction: Float): Finger {
             // Use the actual button size and available space, including user-edited positions.
             val density = pad.resources.displayMetrics.density
@@ -339,7 +491,13 @@ class ControllerTouchTest {
             points.clear()
         }
 
-        private fun dispatch(action: Int, index: Int = 0) {
+        fun sweep(via: Finger, end: Finger) {
+            points[0] = via
+            dispatch(MotionEvent.ACTION_MOVE, end = end)
+            points[0] = end
+        }
+
+        private fun dispatch(action: Int, index: Int = 0, end: Finger? = null) {
             val event = MotionEvent.obtain(
                 downTime, SystemClock.uptimeMillis(),
                 action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
@@ -357,6 +515,7 @@ class ControllerTouchTest {
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
             )
             try {
+                if (end != null) event.addBatch(event.eventTime + 2, end.x, end.y, 1f, 1f, 0)
                 assertTrue(pad.dispatchTouchEvent(event))
             } finally {
                 event.recycle()

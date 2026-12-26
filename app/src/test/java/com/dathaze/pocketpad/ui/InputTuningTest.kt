@@ -153,7 +153,8 @@ class InputTuningTest {
         assertFalse(InputTuning.load(prefs).analogTriggers)
         saved["trigger.racing"] = true
         assertTrue(InputTuning.load(prefs).analogTriggers)
-        val custom = InputTuning(9, 17, 85, 115, 180, 95, 170, 16, true, 44)
+        assertTrue(InputTuning.load(prefs).slideButtons)
+        val custom = InputTuning(9, 17, 85, 115, 180, 95, 170, 16, true, 44, slideButtons = false)
         custom.save(prefs)
         assertEquals(custom, InputTuning.load(prefs))
         InputTuning().save(prefs)

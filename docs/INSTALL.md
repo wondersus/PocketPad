@@ -2,7 +2,9 @@
 
 [返回首页](../README.md) · [English](#english)
 
-要使用一键横竖切换、自适应设置、赛车模式或纯黑主题，请下载 [2.16.0 预发布版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-2.16.0.apk) 或 [扫码安装](qr/v2.16.0/PocketPad-2.16.0.apk-QR.png)。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
+要使用 ABXY 滑动输入、一键横竖切换、自适应设置、赛车模式或纯黑主题，请下载 [2.17.0 预发布版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk) 或 [扫码安装](qr/v2.17.0/PocketPad-2.17.0.apk-QR.png)。蓝牙配对步骤不变。有线模式请先阅读 [Windows USB 指南](../wired/README.md)。新版本安装后，Android 通常不允许直接覆盖安装更低版本。
+
+「设置 → 手柄 → ABXY 滑动输入」默认开启。关闭后需要分别点按各键，不影响十字键换向。
 
 ## 在手机上安装
 
@@ -29,12 +31,12 @@ Windows 可按 **Win + R**，输入 `joy.cpl` 回车，选中手柄后点 **属�
 | 换了设备类型后按键不对 | 主机会记住旧的按键格式。只在双方移除这组旧配对，然后重新配对。出现双重输入时检查「键盘映射」是否已关。 |
 | Windows 测试有反应，游戏没反应 | 检查游戏是否支持标准手柄。仅支持 XInput 的游戏可能需要额外映射。 |
 | 电脑唤醒后没有重连 | 手机点「连接已配对设备」，重新选择电脑。自动重试次数有限，手动断开后会停止。 |
-| 按键没有振动 | 先看「手柄 → 音效与振动」的强度，再检查手机设置中的触摸反馈。设置界面本身保持静音且不振动。 |
+| 按键没有振动 | 先看「手柄 → 音效与振动」的强度，再检查手机的振动设置。Android 13 起，ABXY 和十字键使用模拟实体按键的振动。设置界面本身保持静音且不振动。 |
 | 想保持连接，又不想一直亮屏 | 「手柄 → 手感与连接 → 常规」打开「后台保持连接」，关闭「手柄界面常亮」。锁屏后无法点按手柄，系统也可能中止后台连接。 |
 
 ## English
 
-For manual rotation, adaptive settings, Racing mode, Pure Black and experimental USB support, install the [2.16.0 preview APK](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-2.16.0.apk). The Bluetooth instructions below also work in the preview.
+For optional ABXY sliding, manual rotation, adaptive settings, Racing mode, Pure Black and experimental USB support, install the [2.17.0 preview APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk). The Bluetooth instructions below also work in the preview.
 
 1. For the stable build, on an Android 9+ phone with Bluetooth HID Device support, open [the v2.13.0 release](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0) and choose **PocketPad-2.13.0.apk** under **Assets**. Check the source before opening the file. Keep Android’s security checks enabled.
 2. Open PocketPad, enable Bluetooth and grant the requested nearby device permissions. Tap the Bluetooth status, then **Make phone visible**.

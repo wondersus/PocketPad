@@ -14,7 +14,8 @@ data class InputTuning(
     val triggerSensitivity: Int = 100,
     val triggerDeadZone: Int = 4,
     val analogTriggers: Boolean = false,
-    val opacity: Int = 100
+    val opacity: Int = 100,
+    val slideButtons: Boolean = true
 ) {
     val left = ControlGeometry.StickProfile(leftDeadZone, leftSensitivity, leftCurve)
     val right = ControlGeometry.StickProfile(rightDeadZone, rightSensitivity, rightCurve)
@@ -31,6 +32,7 @@ data class InputTuning(
             putInt("trigger.dead", triggerDeadZone)
             putBoolean("trigger.racing", analogTriggers)
             putInt("controls.opacity", opacity)
+            putBoolean("controls.slide", slideButtons)
         }
     }
 
@@ -47,7 +49,8 @@ data class InputTuning(
                 triggerSensitivity = prefs.getInt("trigger.gain", defaults.triggerSensitivity).coerceIn(50, 200),
                 triggerDeadZone = prefs.getInt("trigger.dead", defaults.triggerDeadZone).coerceIn(0, 30),
                 analogTriggers = prefs.getBoolean("trigger.racing", defaults.analogTriggers),
-                opacity = prefs.getInt("controls.opacity", defaults.opacity).coerceIn(30, 100)
+                opacity = prefs.getInt("controls.opacity", defaults.opacity).coerceIn(30, 100),
+                slideButtons = prefs.getBoolean("controls.slide", defaults.slideButtons)
             )
         }
     }

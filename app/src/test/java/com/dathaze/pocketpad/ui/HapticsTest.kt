@@ -39,7 +39,8 @@ class HapticsTest {
                 disabled = cue.merge(disabled, false)
             }
             assertEquals(Cue.STOP, enabled)
-            assertEquals(Cue.PRESS, disabled)
+            assertEquals(Cue.PAD_KEY, disabled)
+            assertEquals(Cue.PRESS, Cue.PRESS.merge(Cue.TICK, false))
         }
         assertNull(Cue.STOP.merge(null, false))
     }
@@ -63,6 +64,23 @@ class HapticsTest {
         assertFalse(cadence.allow(Cue.STOP, 116))
         assertFalse(cadence.allow(Cue.TICK, 120))
         assertTrue(cadence.allow(Cue.STOP, 195))
+    }
+
+    @Test
+    fun padKeysAndDirectionStepsAreIndependentOfTouchAndLimitVibration() {
+        val cadence = HapticCadence()
+        assertTrue(Cue.PAD_KEY.mechanical && Cue.DIRECTION.mechanical)
+        assertFalse(Cue.TICK.mechanical || Cue.PRESS.mechanical)
+        assertEquals(Cue.DIRECTION, Cue.DIRECTION.merge(null, stopsEnabled = false))
+        assertTrue(cadence.allow(Cue.PRESS, 0))
+        assertTrue(cadence.allow(Cue.PAD_KEY, 1))
+        assertFalse(cadence.allow(Cue.PAD_KEY, 16))
+        assertTrue(cadence.allow(Cue.PAD_KEY, 25))
+        assertFalse(cadence.allow(Cue.DIRECTION, 56))
+        assertTrue(cadence.allow(Cue.DIRECTION, 60))
+        assertTrue(cadence.allow(Cue.STOP, 65))
+        assertFalse(cadence.allow(Cue.DIRECTION, 75))
+        assertTrue(cadence.allow(Cue.DIRECTION, 100))
     }
 
     @Test

@@ -75,6 +75,10 @@ object ControlGeometry {
         return (hypot(dx.toDouble(), dy.toDouble()) / (radius * HIT_SLOP)).toFloat()
     }
 
+    /** A small margin on the held key prevents chattering at the shared edge of two buttons. */
+    fun faceScore(dx: Float, dy: Float, radius: Float, held: Boolean): Float =
+        hitScore(dx, dy, radius) * if (held) 0.89f else 1f
+
     /** Whether a [hitScore] lands on the control at all. */
     fun isHit(score: Float): Boolean = score <= 1f
 

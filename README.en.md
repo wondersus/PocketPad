@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.16.0 belong to this fork.
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.17.0 belong to this fork.
 
 Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
 
@@ -10,9 +10,17 @@ Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compat
 
 ![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/rotate-pad.png)
 
-## 2.16.0 preview
+## 2.17.0 preview
 
-[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-2.16.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-USB-2.16.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.16.0)
+[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.17.0)
+
+**Slide from A to B without lifting your thumb.** You can start in a gap and slide onto a key. Slip back into the center or lift to release. For a chord, use two fingers.
+
+**Prefer taps?** Turn off **Settings → Pad → Slide across ABXY**. The switch is on by default. Changes apply immediately and persist between launches. The D-pad keeps working in either mode.
+
+**Feel each change.** ABXY presses and D-pad turns give a short pulse. Holding still does not repeat it. Adjust vibration separately under **Pad → Sound & vibration**.
+
+![The Slide across ABXY switch in Pad settings](docs/screenshots/slide-buttons-en.png)
 
 **Switch with one tap.** A fresh launch starts in landscape. Tap the rotate icon next to the connection status to play upright. Tap again to go back. This works independently of Android auto-rotate and leaves the system setting alone. Returning from another app keeps your current grip.
 
@@ -31,7 +39,7 @@ The default is full pressure on tap. Upgrading keeps the existing switch. The to
 
 <img src="docs/screenshots/portrait-trigger.png" width="202" alt="Portrait mode in Pure Black, with RT pulled halfway">
 
-[Scan to install the Android APK](docs/qr/v2.16.0/PocketPad-2.16.0.apk-QR.png) · [All four QR codes](docs/qr/v2.16.0)
+[Scan to install the Android APK](docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png) · [All four QR codes](docs/qr/v2.17.0)
 
 Select **Style → Pure Black** for a true black background and grayscale controls. Your previous background stays available when you switch back.
 
@@ -45,7 +53,7 @@ Roll either stick in a circle. You’ll hear a light click about every 30 degree
 
 Buttons have a short, distinct tap. A stick reaching the rim or a trigger hitting full travel gives a deeper bump. The three original sounds play locally. Rotation clicks don’t trigger a vibration on every step.
 
-Under **Settings → Pad → Sound & vibration**, choose the volume and vibration strength independently, or turn either off. You can also disable vibration at the limits of stick and trigger travel. Button vibration follows Android’s touch feedback setting. Only the virtual controls produce feedback. Menus, sliders and the layout editor stay quiet.
+Under **Settings → Pad → Sound & vibration**, choose the volume and vibration strength independently, or turn either off. You can also disable vibration at the limits of stick and trigger travel. On Android 13 and later, ABXY and the D-pad simulate physical buttons. Other ordinary buttons and earlier versions of Android follow the system touch feedback setting. Only the virtual controls produce feedback. Menus, sliders and the layout editor stay quiet.
 
 ![English Sound and vibration panel with separate controls for click volume, vibration strength and end stops](docs/screenshots/feedback-en.png)
 
@@ -73,6 +81,8 @@ PocketPad presents a standard Bluetooth HID gamepad. The Xbox-style layout chang
 Background mode can keep the Bluetooth link active while the screen is off. Android battery restrictions can interrupt it, and a locked touchscreen cannot receive game input. You can keep the display awake during play.
 
 ## What we tested
+
+- In 2.17.0, **553 unit tests** passed in each build and **12 device tests** passed on Android 13. Tests covered swipes in both orientations, batched touches, multi-finger handoff and switch persistence. On the signed build we checked A-to-B slides with the switch both ways and verified ABXY and D-pad vibration events in the system log. No Windows game was tested in this round.
 
 - In 2.16.0, **549 unit tests** passed in each build. **9 device tests** passed on Android 13, including cold start, rotation shortcuts, activity recreation, keeping settings open, and rendering six layouts in both orientations. We also checked the grip toggle in both languages. System auto-rotate was on and remained unchanged.
 - In 2.15.0, **548 unit tests** passed in each Android build, with **8 device tests** on Android 13. We checked independent trigger travel, six portrait layouts at seven window sizes, multitouch, app resume, Pure Black and USB reports. On the signed build, simulated gestures sent progressive LT and RT values over USB to a Mac, reaching 255 and returning to zero on release.

@@ -6,13 +6,21 @@
 
 **[下载稳定版 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
 
-**[2.16.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.16.0)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-2.16.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-USB-2.16.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
+**[2.17.0 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.17.0)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
 
 ![PocketPad 横屏实机截图。两根摇杆错位排列，左右肩键位于顶部，右侧是彩色 ABXY 按键。](docs/screenshots/rotate-pad-zh.png)
 
-> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.16.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
+> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.17.0 是本分支的版本号。安装包使用独立签名，可与原版共存。
 
-## 2.16.0 预览
+## 2.17.0 预览
+
+**从 A 滑到 B，不用先抬手。** 在右侧四个键之间滑动，经过哪个就按下哪个。也可以从空白处滑进来。滑到中间的空隙或抬手就松开。想同时按两个键，用两根手指各按一个。
+
+**想只用点按？** 打开「设置 → 手柄」，关闭 **ABXY 滑动输入**。这个开关默认开启，改完立即生效，下次启动会记住。关闭后从 A 滑到 B 不会按下 B，十字键仍能滑动换向。
+
+**按下和换向有短振。** ABXY 按下、滑入新键和十字键换向都有反馈，按住不连振。可以在「手柄 → 音效与振动」调整或关闭振动，滑动输入和音效不受影响。
+
+![手柄设置中的 ABXY 滑动输入开关，下方可以调节音效与振动](docs/screenshots/slide-buttons-zh.png)
 
 **点一下切换横竖屏**　新启动默认横屏。点顶部连接状态旁的旋转键切到竖屏，再点一次切回。手机关闭自动旋转也可以用，应用不会修改系统开关。临时切到其他应用再回来，保留当前方向。
 
@@ -31,10 +39,10 @@
 
 <p align="center">
   <img src="docs/screenshots/portrait-trigger.png" width="202" alt="纯黑主题的竖屏手柄，右扳机拉到约一半">
-  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.16.0/PocketPad-2.16.0.apk"><img src="docs/qr/v2.16.0/PocketPad-2.16.0.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.16.0 安卓安装包"></a>
+  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.17.0/PocketPad-2.17.0.apk"><img src="docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.17.0 安卓安装包"></a>
 </p>
 
-[安卓安装包二维码](docs/qr/v2.16.0/PocketPad-2.16.0.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.16.0/PocketPad-USB-2.16.0-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.16.0/PocketPad-2.16.0-Release-QR.png) · [源码二维码](docs/qr/v2.16.0/PocketPad-2.16.0-Source-QR.png)
+[安卓安装包二维码](docs/qr/v2.17.0/PocketPad-2.17.0.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.17.0/PocketPad-USB-2.17.0-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.17.0/PocketPad-2.17.0-Release-QR.png) · [源码二维码](docs/qr/v2.17.0/PocketPad-2.17.0-Source-QR.png)
 
 ## 纯黑主题与有线连接
 
@@ -85,7 +93,7 @@
 - **断开后重连** 只记住上次成功连接的设备。意外断开时最多重试 7 次，间隔逐渐拉长。主动断开后会停止重试。
 - **锁屏与常亮** 可以分别控制。后台连接会尝试在锁屏时维持蓝牙，解锁后才能继续触控。手机的省电策略可能中断连接。
 - **Xbox 布局** 描述的是按键位置。手机使用标准蓝牙 HID 协议，只接受微软 XInput 输入的游戏可能不响应。部分电视也会过滤手机。
-- **振动由手机触控触发。** 普通按键振动受系统触摸反馈开关影响。当前版本不接收游戏传回的震动指令。
+- **振动由手机触控触发。** Android 13 及以上版本为 ABXY 和十字键模拟实体按键的振动。其他普通按键和较早的安卓版本受系统触摸反馈设置影响。当前版本不接收游戏传回的震动指令。
 
 ## 这个分支改了什么
 
@@ -97,8 +105,11 @@
 | 2.14.0 预览 | 第七套主题「纯黑」，新增独立于蓝牙的 USB 传输和 Windows x64 接收器。 |
 | 2.15.0 预览 | 赛车模式支持渐进式下拉、力度指示与回弹，六套竖屏布局的主要按键移到下方。 |
 | 2.16.0 预览 | 顶部一键切换横竖屏，设置页按屏幕、挖孔与字号调整导航和分列。 |
+| 2.17.0 预览 | 加入 ABXY 滑动输入开关，滑入新键、按下十字键和换方向时提供短振。 |
 
 ### 验证范围
+
+**2.17.0 预览**　调试版和正式版各通过 553 项单元测试，Android 13 真机通过 12 项设备测试。验证了横竖屏滑入、快速划过、双指换键、切回点按和重启保留开关。正式版另核对了 A 滑到 B 的两种开关状态，以及 ABXY 和十字键的振动记录。未在 Windows 游戏中实测本次改动。
 
 **2.16.0 预览**　调试版和正式版各通过 549 项单元测试。Android 13 真机通过 9 项设备测试，验证横屏启动、两个旋转入口、切屏保留设置页、界面重建时恢复方向、六套布局预览、横竖屏多指输入和纯黑主题。另用中英文界面实测「竖屏握持」开关。测试手机的系统自动旋转处于开启状态，测试前后系统设置保持不变。
 

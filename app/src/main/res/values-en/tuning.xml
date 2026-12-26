@@ -4,7 +4,7 @@
     <string name="pad_running">PocketPad is running</string>
     <string name="pad_running_detail">Tap to return to your gamepad. PocketPad stops after a while if no device is connected in the background.</string>
     <string name="background_denied">Android blocked background access. Keep the gamepad screen open.</string>
-    <string name="version_details">PocketPad 2.16.0 · Local build\n\nPocketPad uses standard Bluetooth gamepad mode by default. Games that only support Xbox input (XInput) may not recognize it.\n\nThis build installs separately and doesn’t check for updates. Based on PocketPad 2.10.0 by Dathaze20, under the MIT License.\n\nGoogle Sans is by the Google Sans Project Authors and licensed under the SIL Open Font License 1.1.</string>
+    <string name="version_details">PocketPad 2.17.0 · Local build\n\nPocketPad uses standard Bluetooth gamepad mode by default. Games that only support Xbox input (XInput) may not recognize it.\n\nThis build installs separately and doesn’t check for updates. Based on PocketPad 2.10.0 by Dathaze20, under the MIT License.\n\nGoogle Sans is by the Google Sans Project Authors and licensed under the SIL Open Font License 1.1.</string>
     <string name="tuning_back">Back to settings</string>
     <string name="tab_left">Left stick</string>
     <string name="tab_right">Right stick</string>
