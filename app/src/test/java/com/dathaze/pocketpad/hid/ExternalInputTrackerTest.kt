@@ -348,4 +348,16 @@ class ExternalInputTrackerTest {
         t.markAttached(padA)
         assertNotNull(t.sourceIfAttached(padA))
     }
+
+    @Test fun focusLossReleasesHeldKeysWithoutRevivingDetachedControllers() {
+        val tracker = ExternalInputTracker()
+        tracker.source(4).state.buttons = 3
+        tracker.remove(7)
+        tracker.releaseHeld()
+        val result = GamepadState()
+        tracker.combineInto(result)
+        org.junit.Assert.assertEquals(0, result.buttons)
+        org.junit.Assert.assertNull(tracker.sourceIfAttached(7))
+        org.junit.Assert.assertNotNull(tracker.sourceIfAttached(4))
+    }
 }

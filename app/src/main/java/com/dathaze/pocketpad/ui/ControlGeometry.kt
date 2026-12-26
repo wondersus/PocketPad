@@ -4,6 +4,7 @@ import com.dathaze.pocketpad.hid.HidConstants
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * The arithmetic behind the touch controls, kept out of [ControllerView] so it can be tested.
@@ -114,32 +115,50 @@ object ControlGeometry {
      * the drawn thumb position in pixels, clamped to the stick's travel — kept separate from
      * the axis values so the dead zone never makes the knob look stuck.
      */
-    class StickReading(val x: Int, val y: Int, val knobX: Float, val knobY: Float)
+    class StickReading {
+        var x = CENTRE
+        var y = CENTRE
+        var knobX = 0f
+        var knobY = 0f
+    }
 
-    fun stickReading(dx: Float, dy: Float, radius: Float): StickReading {
+    class StickProfile(deadZone: Int, sensitivity: Int, curve: Int) {
+        val dead = deadZone.coerceIn(0, 35) / 100f
+        val gain = sensitivity.coerceIn(50, 150) / 100f
+        val exponent = curve.coerceIn(50, 200) / 100f
+    }
+
+    private val linear = StickProfile((STICK_DEAD_ZONE * 100).toInt(), 100, 100)
+
+    // Change the slope without clipping at high sensitivity or losing full travel at low.
+    private fun response(value: Float, gain: Float): Float =
+        gain * value / (1f + (gain - 1f) * value)
+
+    fun stickReading(
+        dx: Float, dy: Float, radius: Float,
+        profile: StickProfile = linear,
+        out: StickReading = StickReading()
+    ): StickReading {
         val travel = radius * STICK_TRAVEL
-        if (travel <= 0f) return StickReading(CENTRE, CENTRE, 0f, 0f)
-
-        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (distance <= 0f) return StickReading(CENTRE, CENTRE, 0f, 0f)
-
-        val scale = if (distance > travel) travel / distance else 1f
-        val knobX = dx * scale
-        val knobY = dy * scale
-
-        val dead = travel * STICK_DEAD_ZONE
-        val magnitude = minOf(distance, travel)
-        if (magnitude <= dead) return StickReading(CENTRE, CENTRE, knobX, knobY)
-
-        val outward = ((magnitude - dead) / (travel - dead)).coerceIn(0f, 1f)
-        val unitX = dx / distance
-        val unitY = dy / distance
-        return StickReading(
-            x = axisValue(unitX * outward),
-            y = axisValue(unitY * outward),
-            knobX = knobX,
-            knobY = knobY,
-        )
+        val distance = hypot(dx, dy)
+        val scale = when {
+            travel <= 0f -> 0f
+            distance > travel -> travel / distance
+            else -> 1f
+        }
+        out.knobX = dx * scale
+        out.knobY = dy * scale
+        val dead = travel * profile.dead
+        if (travel <= 0f || distance <= dead) {
+            out.x = CENTRE
+            out.y = CENTRE
+        } else {
+            val radial = ((distance - dead) / (travel - dead)).coerceAtMost(1f)
+            val shaped = response(radial, profile.gain).pow(profile.exponent)
+            out.x = axisValue(dx / distance * shaped)
+            out.y = axisValue(dy / distance * shaped)
+        }
+        return out
     }
 
     private fun axisValue(fraction: Float): Int =
@@ -158,12 +177,23 @@ object ControlGeometry {
      * toward zero, which is the only way to feather a throttle on a flat screen. Sliding back
      * down returns to full.
      */
-    fun triggerValue(dragY: Float, radius: Float): Int {
-        if (radius <= 0f) return 255
-        val travel = radius * TRIGGER_TRAVEL
-        if (travel <= 0f) return 255
-        return Math.round(255f + (dragY / travel) * 255f).coerceIn(0, 255)
+    fun triggerValue(
+        dragY: Float, radius: Float,
+        racing: Boolean = false, sensitivity: Int = 100, deadZone: Int = 0,
+        available: Float = Float.MAX_VALUE
+    ): Int {
+        // Near an edge the nominal travel can extend off-screen.
+        val travel = minOf(radius * TRIGGER_TRAVEL, available)
+        if (travel <= 0f) return if (racing) 0 else 255
+        val progress = (if (racing) dragY else -dragY) / travel
+        val dead = deadZone.coerceIn(0, 30) / 100f
+        val offset = ((progress - dead) / (1f - dead)).coerceIn(0f, 1f)
+        val scaled = response(offset, sensitivity.coerceIn(50, 200) / 100f)
+        return Math.round(255f * (if (racing) scaled else 1f - scaled)).coerceIn(0, 255)
     }
+
+    /** Separate press and release thresholds avoid rapid repeats near the switching point. */
+    fun triggerPressed(value: Int, wasPressed: Boolean) = value >= if (wasPressed) 26 else 51
 
     // --------------------------------------------------- trigger size and spacing
 

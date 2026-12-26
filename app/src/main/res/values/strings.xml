@@ -1,176 +1,169 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PocketPad</string>
-    <string name="status_idle">Not connected — tap the gear</string>
-    <string name="status_registering">Registering gamepad…</string>
-    <string name="status_registered">Gamepad ready — waiting for a device</string>
-    <string name="status_connecting">Connecting to %1$s…</string>
-    <string name="status_connected">Connected to %1$s</string>
-    <string name="status_disconnected">Disconnected</string>
-    <string name="status_bt_off">Bluetooth is off — turn it on</string>
-    <string name="status_unregistered">Gamepad dropped — reconnecting…</string>
+    <string name="status_idle">未连接 · 点此配对</string>
+    <string name="status_registering">正在准备手柄…</string>
+    <string name="status_registered">手柄就绪 · 点此连接</string>
+    <string name="status_connecting">正在连接 %1$s…</string>
+    <string name="status_connected">已连接 · %1$s</string>
+    <string name="status_disconnected">已断开 · 点此连接</string>
+    <string name="status_bt_off">请打开手机蓝牙</string>
+    <string name="status_unregistered">正在恢复手柄连接…</string>
+    <string name="status_registration_failed">手柄不可用，请关闭其他手柄应用</string>
+    <string name="status_connect_refused">%1$s 拒绝连接，请检查配对</string>
+    <string name="status_profile_unavailable">蓝牙不可用，请重开蓝牙</string>
+    <string name="status_discoverable">手机可见 · 请在电脑上配对</string>
     <string name="settings_title">PocketPad</string>
-    <string name="action_connect_paired">Connect to a paired device</string>
-    <string name="action_discoverable">Make phone discoverable</string>
-    <!-- Short enough for one line in the settings list, which ellipsizes the rest. -->
-    <string name="action_pair_host">Pair with a TV or PC</string>
-    <!-- Two short words: the settings list gives a label one line and ellipsizes the rest. -->
-    <string name="action_host_type">Device type</string>
-    <string name="sheet_host_tv_pc">TV / PC</string>
+
+    <string name="action_connect_paired">连接已配对设备</string>
+    <string name="action_discoverable">让电脑发现手机</string>
+    <string name="action_pair_host">搜索附近设备</string>
+    <string name="action_host_type">设备类型</string>
+    <string name="sheet_host_gamepad">标准手柄</string>
+    <string name="sheet_host_tv_pc">手柄和键盘</string>
     <string name="sheet_host_fire_tv">Fire TV</string>
-    <string name="host_type_tv_pc">TV / PC \u2014 works with Samsung TVs, Windows, Android</string>
-    <string name="host_type_fire_tv">Fire TV \u2014 say \u201cgamepad\u201d instead (experimental)</string>
-    <string name="host_type_fire_tv_note">PocketPad now calls itself a plain gamepad.\n\nYou MUST un-pair PocketPad on the TV or PC first, then pair again \u2014 a host remembers what a device said it was the first time and will not check again.\n\nThis is experimental and may not work. If your Samsung TV or PC stops listing PocketPad, switch back to TV / PC and pair again.</string>
-    <string name="host_type_tv_pc_note">PocketPad is back to the normal setting.\n\nUn-pair it on the TV or PC and pair again for this to take effect.</string>
+    <string name="host_type_gamepad">标准手柄（推荐）</string>
+    <string name="host_type_tv_pc">手柄和键盘（兼容部分电视）</string>
+    <string name="host_type_fire_tv">Fire TV 兼容模式（实验）</string>
+    <string name="host_type_gamepad_note">手机只发送游戏手柄信号。如需键盘功能，可切换到「手柄和键盘」。\n\n如果之前已经配对，请在两端取消配对，再重新配对。</string>
+    <string name="host_type_tv_pc_note">手机会同时提供手柄和键盘功能。玩游戏时建议关闭「键盘映射」，避免重复操作。\n\n如果之前已经配对，请在两端取消配对，再重新配对。</string>
+    <string name="host_type_fire_tv_note">试用此模式时，请在两端取消原有配对，再重新配对。部分 Fire TV 仍可能无法识别手机。</string>
+    <string name="keyboard_needs_combo">如需键盘，请先到「设备类型」选「手柄和键盘」，再在两端取消配对并重新配对。</string>
 
-    <!-- The scan dialog behind that row. -->
-    <string name="pair_scan_title">Searching…</string>
-    <string name="pair_scan_done">Nearby devices</string>
-    <string name="pair_scan_none">Nothing found — put the TV on its pairing screen, then try again</string>
-    <string name="pair_scan_failed">Could not start searching</string>
-    <string name="pair_scan_hint">Put the TV on its “add a device” screen, then pick it below.</string>
-    <string name="pair_already_paired">(paired)</string>
-    <string name="pair_pairing_with">Pairing with %1$s — confirm on the TV if it asks</string>
-    <string name="pair_failed">Pairing failed. Make sure the TV is on its “add a device” screen and try again.</string>
-    <string name="pair_use_system_settings">On this Android version, pair from the system Bluetooth settings, then use “Connect to a paired device”.</string>
-    <string name="bt_scan_needed">PocketPad needs the Nearby devices permission to search for a TV.</string>
-    <string name="action_bt_settings">Open Bluetooth settings</string>
-    <string name="action_disconnect">Disconnect</string>
-    <string name="action_skin">Controller style</string>
-    <string name="action_haptics">Vibration</string>
-    <string name="skin_ps">PlayStation (PS4 / PS5)</string>
-    <string name="skin_xbox">Xbox (cloud gaming)</string>
-    <string name="skin_snes">Super Nintendo</string>
-    <string name="skin_nes">NES</string>
+    <string name="pair_scan_title">正在搜索附近设备…</string>
+    <string name="pair_scan_done">附近设备</string>
+    <string name="pair_scan_none">没有找到设备，请检查对方是否处于配对模式</string>
+    <string name="pair_scan_failed">搜索失败，请检查蓝牙和附近设备权限</string>
+    <string name="pair_scan_hint">打开电脑或电视的蓝牙配对界面，在下方选择设备。</string>
+    <string name="pair_already_paired">（已配对）</string>
+    <string name="pair_pairing_with">正在与 %1$s 配对，请在两端确认配对码。</string>
+    <string name="pair_failed">配对失败。请打开对方的蓝牙配对界面，再试一次。</string>
+    <string name="pair_use_system_settings">此版本的安卓需要先在系统蓝牙设置中配对，再点「连接已配对设备」。</string>
+    <string name="bt_scan_needed">请允许访问「附近的设备」，才能搜索电脑或电视。</string>
+    <string name="bt_permission_needed">请允许访问「附近的设备」</string>
+    <string name="bt_advertise_needed">请允许访问「附近的设备」，让电脑或电视发现手机。已配对的设备仍可以连接。</string>
+    <string name="action_bt_settings">系统蓝牙设置</string>
+    <string name="tuning_cancel_connection">停止连接</string>
+    <string name="action_disconnect">断开连接</string>
+    <string name="action_skin">手柄布局</string>
+    <string name="action_haptics">音效与振动</string>
+    <string name="action_tuning">手感与连接</string>
+    <string name="skin_ps">PlayStation（PS4 / PS5）</string>
+    <string name="skin_xbox">Xbox（默认）</string>
+    <string name="skin_snes">超级任天堂（SNES）</string>
+    <string name="skin_nes">红白机（NES）</string>
     <string name="skin_gameboy">Game Boy</string>
-    <string name="skin_touch">Touch shooter (phone-style)</string>
-    <string name="haptics_strong">Strong (feels like real buttons)</string>
-    <string name="haptics_light">Light</string>
-    <string name="haptics_off">Off</string>
-    <string name="discoverable_hint">Pairing mode on — now pick this phone on your TV (Input Device Manager → Bluetooth Device List)</string>
-    <string name="discoverable_declined">Pairing mode was not turned on — tap Allow when Android asks to make the phone visible</string>
-    <string name="status_discoverable">Visible — pair from your TV</string>
-    <string name="action_edit_layout">Move buttons</string>
-    <string name="action_background">Background picture</string>
-    <string name="bg_choose">Choose a picture</string>
-    <string name="bg_adjust">Adjust position</string>
-    <string name="bg_remove">Remove picture</string>
-    <string name="bg_hint">Drag the picture to frame it — buttons always stay on top. DEFAULT centers it.</string>
-    <string name="bg_saved">Background saved</string>
-    <string name="bg_removed">Background removed</string>
-    <string name="bg_load_failed">Couldn\'t load that picture — try another one</string>
-    <string name="bg_loading">Loading picture…</string>
-    <string name="edit_save">SAVE</string>
-    <string name="edit_reset">DEFAULT</string>
-    <string name="edit_cancel">CANCEL</string>
-    <string name="edit_hint">Drag a button to move it, or tap one to resize it. SAVE keeps your changes; DEFAULT puts everything back.</string>
-
-    <!--
-      Resizing, inside Move buttons. The slider changes only the selected control, and the size
-      is saved alongside its position.
-    -->
-    <string name="edit_size_prompt">Tap to resize</string>
+    <string name="skin_touch">触屏射击（滑动转向）</string>
+    <string name="haptics_strong">强</string>
+    <string name="haptics_light">轻</string>
+    <string name="haptics_off">关闭</string>
+    <string name="discoverable_hint">请在电脑或电视的蓝牙列表里选择这部手机，并在两端确认配对。</string>
+    <string name="discoverable_declined">手机暂不可见。再次配对时，请在系统提示中点「允许」。</string>
+    <string name="action_edit_layout">调整按键位置和大小</string>
+    <string name="action_background">背景图片</string>
+    <string name="bg_choose">选择图片</string>
+    <string name="bg_adjust">调整位置</string>
+    <string name="bg_remove">移除背景</string>
+    <string name="bg_hint">拖动图片可调整位置，点「还原」可让图片居中。</string>
+    <string name="bg_saved">背景已保存</string>
+    <string name="bg_removed">已移除背景</string>
+    <string name="bg_load_failed">图片无法打开，请换一张试试。</string>
+    <string name="bg_loading">正在加载图片…</string>
+    <string name="edit_save">保存</string>
+    <string name="edit_reset">还原</string>
+    <string name="edit_cancel">取消</string>
+    <string name="edit_hint">拖动按键可移动位置，点一下可调整大小。点「保存」保留修改，点「还原」恢复默认布局。</string>
+    <string name="edit_size_prompt">拖动移位，点选调大小</string>
     <string name="edit_size_value">%1$s · %2$d%%</string>
-    <string name="edit_size_reset">RESET SIZE</string>
+    <string name="edit_size_reset">还原大小</string>
     <string name="edit_panel_handle" translatable="false">\u2630</string>
-    <string name="edit_panel_move">Drag to move this panel</string>
-    <string name="edit_size_was_reset">%1$s back to its default size</string>
-
-    <!-- What the editor calls controls that carry no printed label of their own. -->
-    <string name="edit_name_control">Button</string>
-    <string name="edit_name_dpad">D-pad</string>
-    <string name="edit_name_left_stick">Left stick</string>
-    <string name="edit_name_right_stick">Right stick</string>
-    <string name="edit_name_settings">Settings</string>
-    <string name="edit_name_move_stick">Move stick</string>
-    <string name="edit_saved">Layout saved</string>
+    <string name="edit_panel_move">拖动面板</string>
+    <string name="edit_size_was_reset">%1$s 已恢复默认大小</string>
+    <string name="edit_name_control">按键</string>
+    <string name="edit_name_dpad">方向键</string>
+    <string name="edit_name_left_stick">左摇杆</string>
+    <string name="edit_name_right_stick">右摇杆</string>
+    <string name="edit_name_settings">设置</string>
+    <string name="edit_name_move_stick">移动摇杆</string>
+    <string name="edit_saved">布局已保存</string>
     <plurals name="edit_saved_overlap">
-        <item quantity="one">Layout saved — %1$d pair of buttons overlaps. The nearer one wins, so the other is harder to hit. RESET restores the default layout.</item>
-        <item quantity="other">Layout saved — %1$d pairs of buttons overlap. The nearer one wins, so the others are harder to hit. RESET restores the default layout.</item>
+        <item quantity="one">布局已保存。有 %1$d 组按键重叠，触摸时会优先触发较近的按键。</item>
+        <item quantity="other">布局已保存。有 %1$d 组按键重叠，触摸时会优先触发较近的按键。</item>
     </plurals>
-    <string name="edit_defaults_restored">Default layout restored</string>
-    <string name="action_tv_nav_on">TV menu keys: ON — turn OFF to play</string>
-    <string name="action_tv_nav_off">TV menu keys: OFF — turn ON to browse menus</string>
-    <string name="tv_nav_enabled">TV menu keys on — d-pad moves menus, ✕/A selects, ○/B goes back. Turn this OFF before playing: in a game ○/B can prompt to quit.</string>
-    <string name="tv_nav_disabled">Keyboard keys off — pure gamepad, best for playing</string>
+    <string name="edit_defaults_restored">已恢复默认布局</string>
+    <string name="action_tv_nav_on">电视菜单按键已开启</string>
+    <string name="action_tv_nav_off">电视菜单按键已关闭</string>
+    <string name="tv_nav_enabled">方向键选择，A 确认，B 返回。玩游戏前建议关闭键盘映射。</string>
+    <string name="tv_nav_disabled">已关闭键盘映射，仅发送手柄信号。</string>
+    <string name="keys_mode_off">关闭（游戏推荐）</string>
+    <string name="keys_mode_tv">电视菜单（A 确认，B 返回）</string>
+    <string name="keys_mode_pc">电脑按键（适用于部分模拟器）</string>
+    <string name="pc_keys_enabled">电脑按键已开启。方向键和左摇杆控制方向，A 对应 Z 和回车，B 对应 X，X 对应 A，Y 对应 S。</string>
 
-    <!-- Keyboard-mode picker. Longer text is fine here; these are dialog rows, not list labels. -->
-    <string name="keys_mode_off">Off — pure gamepad</string>
-    <string name="keys_mode_tv">TV menus — d-pad, ✕ selects, ○ back</string>
-    <string name="keys_mode_pc">PC keys (experimental) — for Windows emulators</string>
-    <string name="pc_keys_enabled">PC keys on — ✕=Z and Enter, ○=X, □=A, △=S, L1=Q, R1=W, L2=E, R2=R, SHARE=R-Shift, OPTIONS=Enter, L3=C, R3=V, PS=Esc, d-pad and left stick=arrows. ✕ confirms in menus and is your jump button; bind these in your emulator.</string>
-    <string name="action_help">How to pair with my TV</string>
-    <string name="help_text">Quick pairing: press and HOLD the PS/home button for a second — the ring around it pulses white while your phone is visible, and turns solid green once connected.\n\nPocketPad works with anything that accepts a Bluetooth gamepad: Smart TVs, phones, tablets, PCs — and the emulators running on them.\n\nSamsung TV: Settings → Connection → External Device Manager → Input Device Manager → Bluetooth Device List (or Settings → Sound → Bluetooth Device List on some models).\nPhone/tablet/PC: open its Bluetooth settings and scan for new devices.\n\n1. In PocketPad: tap “Make phone discoverable”.\n2. On the other device, select the name of your phone and confirm pairing on both screens.\n3. Once paired, it connects to PocketPad as a gamepad. Next time, use “Connect to a paired device” to reconnect instantly.\n\nEmulators (RetroArch etc.): PocketPad shows up as a normal gamepad — map the buttons once in the emulator’s input settings.\n\nPS3 controller: plug it into the phone with a USB‑C OTG adapter. PocketPad detects it automatically and forwards its buttons and sticks alongside the touch controls.\n\nIMPORTANT after updating to 2.2: un-pair PocketPad on your TV and pair again. A TV memorises what a controller can do when it first pairs, so the new analog triggers and corrected button numbering only take effect after a fresh pairing.\n\nXbox Cloud Gaming: switch “Controller style” to Xbox so the buttons read A/B/X/Y. The signals are identical either way — the host reads them by position (bottom/right/left/top), so only the labels change.\n\nStart / Select: on the PlayStation style these are OPTIONS and SHARE; on the Xbox style they are MENU and VIEW.\n\nTip: switch to Super Nintendo, NES or Game Boy for retro games — same connection, different pad.</string>
-    <string name="no_paired_devices">No paired devices yet. Pair first: tap “Make phone discoverable”, then pair from the TV/tablet/PC.</string>
-    <string name="bt_permission_needed">Bluetooth permission is required so PocketPad can act as a gamepad. Please allow it.</string>
-    <string name="ds3_connected">PS3 controller connected</string>
-    <string name="ds3_disconnected">PS3 controller disconnected</string>
-    <!-- In-app updater -->
-    <string name="action_check_updates">Check for updates</string>
-    <string name="update_title">PocketPad updates</string>
-    <string name="update_installed">Installed version %1$s.</string>
-    <string name="update_checking">Checking GitHub for a newer version…</string>
-    <string name="update_up_to_date">PocketPad %1$s is the newest version. You\'re up to date.</string>
-    <string name="update_available">Version %1$s is available. You have %2$s.</string>
-    <string name="update_available_sized">Version %1$s is available (%3$s). You have %2$s.</string>
-    <string name="update_downloading">Downloading… %1$d%%</string>
-    <string name="update_ready">Downloaded and verified. Confirm the install when Android asks — your pairings, layouts and settings are kept.</string>
-    <string name="update_needs_permission">Android needs your permission for PocketPad to install an app. It\'s a one-time switch.</string>
-    <string name="update_no_permission_screen">This phone has no “install unknown apps” screen to open. Install the APK from GitHub instead.</string>
-    <string name="update_action_download">Download and install</string>
-    <string name="update_action_allow">Open that setting</string>
-    <string name="update_close">Close</string>
-    <string name="update_hide">Hide</string>
-    <!-- Bluetooth states the app previously could not tell apart -->
-    <string name="status_registration_failed">Android wouldn\'t register PocketPad as a controller. Another app may be using the controller role — close it, or turn Bluetooth off and on.</string>
-    <string name="status_connect_refused">%1$s turned the controller connection down. Pair the phone from that device\'s Bluetooth settings first, then try again.</string>
-    <string name="status_profile_unavailable">Couldn\'t reach Bluetooth. Turn Bluetooth off and on, then reopen PocketPad.</string>
-    <string name="bt_advertise_needed">PocketPad also needs the \"Nearby devices\" permission to make your phone discoverable. Without it the controller still works with devices you already paired, but no new device can find it.</string>
-    <string name="help_touch">Touch shooter style:\n\nA phone-style layout for games played on a TV or PC \u2014 a movement stick that appears wherever your left thumb lands, and a camera area covering everything not under a button, so your right thumb can look around by dragging.\n\nThe buttons are named by what they do (FIRE, AIM, JUMP, BUILD) rather than by a pad\u2019s letters, but they send ordinary gamepad buttons. Set the game\u2019s own controller bindings to match: FIRE is the right trigger, AIM the left trigger, JUMP the bottom face button, CROUCH the right face button, USE the left face button, SWAP the top face button, SPRINT the left stick click, BUILD the left shoulder, EDIT the right shoulder, and the four quick slots are the d-pad directions.\n\nTwo honest limits:\n\nDragging to look is NOT the same as it is on a phone. A drag tells a phone game how far to turn; a gamepad stick can only say how fast to keep turning. PocketPad turns how quickly your finger moves into how far the stick is pushed, which plays well but feels softer for small, precise aiming. No Bluetooth gamepad can do better than this.\n\nPocketPad cannot see the game. There is no connection back from the TV or PC, so it has no way to know what you are standing over, what is in each slot, how much ammo is left, or whether you are building. Buttons that appear only when they are useful on a phone are always on screen here, and the slots are numbered rather than showing your actual items.\n\nMove buttons works in this style too, and its layout is saved separately from the other styles.</string>
-    <string name="help_firetv">Fire TV (and Fire Stick):\n\nFire TV will NOT find this phone, and nothing in PocketPad can change that. Its “Add New Game Controller” search lists only devices whose Bluetooth class says “peripheral”; a phone’s says “phone”, so the Fire TV filters it out before it looks at anything else. Android gives no way to change that class. “Other Bluetooth Devices” filters the same way.\n\nSo the phone has to do the finding:\n\n1. On the Fire TV: Settings → Controllers &amp; Bluetooth Devices → Game Controllers → Add New Game Controller. Leave it on “Searching for Controllers…” — it has to stay on that screen.\n2. In PocketPad: Settings → “Pair with a TV or PC”.\n3. Pick your Fire TV from the list (it shows under its own name, e.g. “Living Room TV”). Confirm the code if either screen asks.\n4. PocketPad connects as a controller by itself once pairing finishes.\n\nIf the Fire TV never lists PocketPad and never turns up in the search either, try Settings \u2192 \u201cDevice type\u201d \u2192 Fire TV, then un-pair PocketPad on the TV and pair again. That makes PocketPad call itself a plain gamepad instead of a keyboard, which is what a Fire TV looks for. It is experimental and may not work; switch back to TV / PC if your other devices stop listing it.\n\nIf the list stays empty, the Fire TV is not in pairing mode — go back to step 1 and reopen that screen, then search again.\n\nNext time, use “Connect to a paired device”.\n\nOn Android 11 and older, step 2 is not offered: searching would need a location permission that PocketPad does not ask for. Pair from the phone’s own Bluetooth settings instead, then use “Connect to a paired device”.</string>
-    <string name="help_windows">PC (Windows 10/11) and tablets:\n\n1. In PocketPad: tap \u201cMake phone discoverable\u201d.\n2. On the PC: Settings \u2192 Bluetooth &amp; devices \u2192 Add device \u2192 Bluetooth, pick your phone, and confirm the code on both screens.\n3. Back in PocketPad: Settings \u2192 \u201cConnect to a paired device\u201d \u2192 pick the PC.\n\nStep 3 is not optional. A PC that pairs with a phone files it away as a phone and never goes looking for a controller on it, so the phone has to open the controller connection itself. If the PC refuses, PocketPad now says so instead of sitting on \u201cconnecting\u201d.</string>
-    
-    <!-- Settings sheet -->
-    <string name="sheet_logo_glyph" translatable="false">P</string>
+    <string name="action_help">配对与帮助</string>
+    <string name="help_windows">连接 Windows 电脑\n\n1. 手机点「让电脑发现手机」，再点「允许」。也可以长按手柄中间的房子键（HOME）。\n2. 电脑打开「设置」中的蓝牙，点「添加设备」→「蓝牙」，选择手机名称。确认两边显示的配对码一致后点「配对」。\n3. 配对后手机会尝试连接电脑。如果没有出现「已连接」，点「连接已配对设备」，再选电脑。\n4. 在电脑上按 Win + R，输入 joy.cpl 并回车。选中手柄，点「属性」→「测试」，在手机上移动摇杆、按下按键，看电脑是否有反应。\n\n系统识别成功后，如果游戏没有反应，请检查游戏是否支持标准蓝牙手柄。只支持 Xbox 专用接口的游戏可能无法直接使用。</string>
+    <string name="help_text">常见问题\n\n只配对，没连上？点「连接已配对设备」，再选一次电脑或电视。在「手感与连接」里可以设置自动重连。\n\n更换了设备类型？请在手机和接收设备的蓝牙列表中取消原有配对，再重新配对。\n\n电视找不到手机？先试「设备类型」中的「手柄和键盘」。在电视上打开蓝牙输入设备列表，选择手机名称。请避开音频输出列表。\n\n按键不顺手？点「手柄布局」切换外观，或点「调整按键位置和大小」自行摆放。更换布局不会改变电脑识别到的设备类型。\n\n已有实体手柄？可通过 USB 转接头把 PS3 手柄接到手机。使用模拟器时，请在模拟器的手柄设置中分配按键。</string>
+    <string name="help_firetv">连接 Fire TV\n\n在电视上打开「设置」→「控制器和蓝牙设备」→「游戏控制器」→「添加新游戏控制器」，保持搜索。手机点「搜索附近设备」，选择电视并确认。如果失败，可以试试「设备类型」中的 Fire TV 兼容模式。部分电视会过滤手机，可能无法配对。</string>
+    <string name="help_touch">触屏射击布局\n\n左拇指按住空白处移动，右拇指滑动转向。滑动速度决定转向快慢。FIRE、AIM 分别对应右、左扳机，JUMP、CROUCH、USE、SWAP 分别对应 A、B、X、Y。请按游戏实际操作设置按键。</string>
+    <string name="no_paired_devices">还没有配对设备。请先点「让电脑发现手机」，再从电脑或电视上配对。</string>
+    <string name="ds3_connected">PS3 手柄已连接</string>
+    <string name="ds3_disconnected">PS3 手柄已断开</string>
+
+    <string name="action_check_updates">关于 PocketPad</string>
+    <string name="update_title">PocketPad 更新</string>
+    <string name="update_installed">当前版本 %1$s</string>
+    <string name="update_checking">正在检查新版本…</string>
+    <string name="update_up_to_date">PocketPad %1$s 已是最新版本。</string>
+    <string name="update_available">发现新版本 %1$s，当前版本 %2$s。</string>
+    <string name="update_available_sized">发现新版本 %1$s（%3$s），当前版本 %2$s。</string>
+    <string name="update_downloading">正在下载… %1$d%%</string>
+    <string name="update_ready">下载和校验已完成，请按系统提示确认安装。</string>
+    <string name="update_needs_permission">需要系统允许 PocketPad 安装应用。</string>
+    <string name="update_no_permission_screen">无法打开应用安装设置。</string>
+    <string name="update_action_download">下载并安装</string>
+    <string name="update_action_allow">打开设置</string>
+    <string name="update_close">关闭</string>
+    <string name="update_hide">隐藏</string>
+
     <string name="sheet_chevron" translatable="false">\u203A</string>
-    <string name="sheet_status_connected">Connected \u00B7 %1$s</string>
-    <string name="sheet_status_connected_short">Connected</string>
-    <string name="sheet_status_disconnected">Not connected</string>
-    <string name="sheet_group_connection">Connection</string>
-    <string name="sheet_group_controller">Controller</string>
-    <string name="sheet_group_appearance">Appearance</string>
-    <string name="sheet_group_system">System</string>
-    <string name="sheet_sub_connect">Pick a paired TV or PC</string>
-    <string name="sheet_sub_discoverable">So a TV or PC can pair with it</string>
-    <string name="sheet_sub_pair_host">Phone finds the TV — needed for Fire TV</string>
-    <string name="sheet_tv_menu_keys">TV menu keys</string>
-    <!--
-      Row label for the keyboard-mode picker. Kept to two short words: the settings list gives
-      the label one line and ellipsizes the rest, so anything longer loses its tail.
-    -->
-    <string name="sheet_keyboard_mode">Keyboard keys</string>
-    <string name="sheet_sub_tv_menu_keys">For menus, not for games</string>
-    <!-- Values shown on the right of that row. One word each, for the same reason. -->
-    <string name="sheet_keys_off">Off</string>
-    <string name="sheet_keys_tv">TV menus</string>
-    <string name="sheet_keys_pc">PC keys</string>
-    <string name="sheet_badge_update">NEW</string>
-    <!-- Short style names: the full ones ("PlayStation (PS4 / PS5)") do not fit on a row. -->
+    <string name="sheet_done">完成</string>
+    <string name="sheet_status_connected">已连接 · %1$s</string>
+    <string name="sheet_status_connected_short">已连接</string>
+    <string name="sheet_status_disconnected">未连接</string>
+    <string name="sheet_group_connection">连接</string>
+    <string name="sheet_group_controller">手柄</string>
+    <string name="sheet_group_appearance">外观</string>
+    <string name="sheet_group_system">帮助</string>
+    <string name="sheet_sub_connect">选择之前配对过的电脑或电视</string>
+    <string name="sheet_sub_discoverable">首次配对时，在电脑或电视上选这部手机</string>
+    <string name="sheet_sub_pair_host">用手机查找电脑或电视</string>
+    <string name="sheet_sub_tuning">摇杆、扳机、常亮和自动重连</string>
+    <string name="sheet_tv_menu_keys">电视菜单按键</string>
+    <string name="sheet_keyboard_mode">键盘映射</string>
+    <string name="sheet_sub_tv_menu_keys">玩游戏时建议关闭</string>
+    <string name="sheet_keys_off">关闭</string>
+    <string name="sheet_keys_tv">电视菜单</string>
+    <string name="sheet_keys_pc">电脑按键</string>
+    <string name="sheet_badge_update">新版本</string>
     <string name="sheet_style_ps">PlayStation</string>
     <string name="sheet_style_xbox">Xbox</string>
-    <string name="sheet_style_snes">SNES</string>
-    <string name="sheet_style_nes">NES</string>
+    <string name="sheet_style_snes">超级任天堂</string>
+    <string name="sheet_style_nes">红白机</string>
     <string name="sheet_style_gameboy">Game Boy</string>
-    <string name="sheet_style_touch">Touch shooter</string>
-    <string name="sheet_vibration_off">Off</string>
-    <string name="sheet_vibration_light">Light</string>
-    <string name="sheet_vibration_strong">Strong</string>
+    <string name="sheet_style_touch">触屏射击</string>
 
-    <!-- Automatic update notice -->
-    <string name="banner_title">PocketPad %1$s is available</string>
-    <string name="banner_subtitle">You have %1$s \u00B7 %2$s. Installs over this one; nothing is lost.</string>
-    <string name="banner_subtitle_no_size">You have %1$s. Installs over this one; nothing is lost.</string>
-    <string name="banner_update_now">Update Now</string>
+    <string name="banner_title">PocketPad %1$s 可用</string>
+    <string name="banner_subtitle">当前版本 %1$s · %2$s</string>
+    <string name="banner_subtitle_no_size">当前版本 %1$s</string>
+    <string name="banner_update_now">立即更新</string>
     <string name="banner_dismiss_glyph" translatable="false">\u2715</string>
-    <string name="banner_dismiss_description">Dismiss for today</string>
+    <string name="banner_dismiss_description">今天不再提醒</string>
+    <string name="sheet_appearance">配色与背景</string>
+    <string name="sheet_sub_bluetooth">管理手机已配对的设备</string>
+    <string name="sheet_sub_move">拖动位置，单独调整按键大小</string>
+    <string name="sheet_sub_help">Windows、电视和模拟器的连接方法</string>
+    <string name="sheet_version" translatable="false">2.13.0</string>
+    <string name="sheet_tab_settings">手柄设置</string>
+    <string name="sheet_tab_preview">预览手柄</string>
+    <string name="sheet_disconnect_hint">停止与当前设备的连接</string>
 </resources>

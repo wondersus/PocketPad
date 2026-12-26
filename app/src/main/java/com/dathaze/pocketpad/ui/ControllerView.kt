@@ -1,31 +1,27 @@
 package com.dathaze.pocketpad.ui
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Shader
 import kotlin.math.max
 import android.os.SystemClock
-import android.util.TypedValue
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.content.edit
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 import com.dathaze.pocketpad.R
 import com.dathaze.pocketpad.hid.GamepadState
 import com.dathaze.pocketpad.hid.HidConstants
-import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -33,6 +29,7 @@ import kotlin.math.roundToInt
 /**
  * Full-screen touch gamepad with switchable skins:
  *
+ *  - [Skin.XBOX]    — offset sticks, grouped shoulders and four colour-coded face buttons.
  *  - [Skin.PS]      — full PS4/PS5-style pad: d-pad, △○✕□, dual sticks,
  *                     L1/L2/R1/R2, L3/R3, SHARE/OPTIONS and a central PS
  *                     home button (press-and-hold works like the real thing).
@@ -68,6 +65,7 @@ class ControllerView @JvmOverloads constructor(
     }
 
     var listener: Listener? = null
+    internal var onClickSound: ((PadClick) -> Unit)? = null
 
     /** Live state produced by the touch controls. */
     val touchState = GamepadState()
@@ -83,7 +81,15 @@ class ControllerView @JvmOverloads constructor(
             invalidate()
         }
 
-    var skin: Skin = Skin.PS
+    var tuning = InputTuning()
+        set(value) {
+            if (field == value) return
+            cancelTouches()
+            field = value
+            invalidate()
+        }
+
+    var skin: Skin = Skin.XBOX
         set(value) {
             if (field == value) return
             field = value
@@ -93,9 +99,33 @@ class ControllerView @JvmOverloads constructor(
             invalidate()
         }
 
+    var palette = PadTheme.current(context)
+        set(value) {
+            field = value
+            controls.colors = value
+            invalidate()
+        }
+
+    var backdrop = PadTheme.backdrop(context)
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var photoDim = 45
+        set(value) {
+            field = value.coerceIn(0, 85)
+            invalidate()
+        }
+
+    private val controls = PadControls(context, palette)
+    private var frameTime = 0L
+
     // ---------------------------------------------------------------- controls
 
-    private abstract inner class Control {
+    private val contacts = TouchContacts()
+
+    private abstract inner class Control : TouchContacts.Target {
         var cx = 0f
         var cy = 0f
 
@@ -117,8 +147,48 @@ class ControllerView @JvmOverloads constructor(
         /** What everything else uses: the layout's size, scaled by the user's choice. */
         val radius: Float get() = baseRadius * sizeScale
 
-        var pointerId = -1
-        val pressed: Boolean get() = pointerId != -1
+        override var pointerId = -1
+            set(value) {
+                if (value != field) {
+                    field = value
+                    animatePress(value >= 0)
+                }
+            }
+        open val pressed: Boolean get() = pointerId != -1
+
+        private var pressedAt = 0L
+        private var releasedAt = 0L
+        protected fun animatePress(active: Boolean) {
+            if (isEditingLayout || !ValueAnimator.areAnimatorsEnabled()) {
+                pressedAt = 0L
+                releasedAt = 0L
+            } else if (active) {
+                pressedAt = SystemClock.uptimeMillis()
+                releasedAt = 0L
+            } else {
+                releasedAt = SystemClock.uptimeMillis()
+                pressedAt = 0L
+            }
+        }
+
+        /** A quick press remains visible after the frame even if down and up arrived together. */
+        protected fun pressure(): Float {
+            if (isEditingLayout) return 0f
+            if (pressed) {
+                val t = (frameTime - pressedAt) / 65f
+                if (pressedAt == 0L || t >= 1f) return 1f
+                postInvalidateOnAnimation()
+                return 1f - 0.46f * (1f - t) * (1f - t)
+            }
+            if (releasedAt == 0L) return 0f
+            val t = (frameTime - releasedAt) / 180f
+            if (t >= 1f) {
+                releasedAt = 0L
+                return 0f
+            }
+            postInvalidateOnAnimation()
+            return (1f - t) * (1f - t) * (1f - 2.3f * t)
+        }
 
         /** What the layout editor calls this control when it is selected. */
         open val editName: String get() = context.getString(R.string.edit_name_control)
@@ -136,94 +206,11 @@ class ControllerView @JvmOverloads constructor(
         open fun contains(x: Float, y: Float): Boolean =
             hypot((x - cx).toDouble(), (y - cy).toDouble()) <= radius * 1.15
 
-        open fun onDown(x: Float, y: Float) {}
-        open fun onMove(x: Float, y: Float) {}
-        open fun onUp() {}
+        override fun onDown(x: Float, y: Float) {}
+        override fun onMove(x: Float, y: Float) {}
+        override fun onUp() {}
         abstract fun draw(canvas: Canvas)
 
-        // -------- molded-plastic rendering ------------------------------
-        // Shaders depend on geometry, so they are rebuilt only when a control
-        // moves or resizes — not on every frame.
-
-        private var shaderX = Float.NaN
-        private var shaderY = Float.NaN
-        private var shaderR = Float.NaN
-        private var capRaised: LinearGradient? = null
-        private var capSunken: LinearGradient? = null
-
-        private fun ensureShaders() {
-            if (cx == shaderX && cy == shaderY && radius == shaderR) return
-            shaderX = cx; shaderY = cy; shaderR = radius
-            // Light falls from above: lit crown, shadowed skirt. Pressed caps
-            // invert, so the top edge reads as the deepest part of the dish.
-            capRaised = LinearGradient(
-                cx, cy - radius, cx, cy + radius, capLit, capShade, Shader.TileMode.CLAMP
-            )
-            capSunken = LinearGradient(
-                cx, cy - radius, cx, cy + radius, capPressedDeep, capPressedRise,
-                Shader.TileMode.CLAMP
-            )
-        }
-
-        /**
-         * Draws a physical-looking button: a recessed socket, a drop shadow,
-         * a gradient cap, and a bevel that is bright along the top edge and
-         * dark along the bottom. Pressing sinks the cap into the socket, kills
-         * the shadow and flips the bevel — the same cues a real controller
-         * gives your eye.
-         */
-        fun drawMoldedCap(canvas: Canvas, r: Float, rimColor: Int) {
-            ensureShaders()
-            val sink = if (pressed) r * 0.07f else 0f
-            val capY = cy + sink
-
-            // Socket the cap sits in.
-            moldPaint.shader = null
-            moldPaint.color = socketColor
-            canvas.drawCircle(cx, cy + r * 0.04f, r * 1.14f, moldPaint)
-            bevelPaint.strokeWidth = r * 0.08f
-            bevelPaint.color = withAlpha(Color.BLACK, 140)
-            arcRect(cx, cy + r * 0.04f, r * 1.10f)
-            canvas.drawArc(tmpRect, 190f, 160f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.WHITE, 22)
-            canvas.drawArc(tmpRect, 10f, 160f, false, bevelPaint)
-
-            // Cast shadow — only while the cap stands proud of the socket.
-            if (!pressed) {
-                moldPaint.color = withAlpha(Color.BLACK, 90)
-                canvas.drawCircle(cx, capY + r * 0.10f, r * 0.98f, moldPaint)
-            }
-
-            // The cap itself.
-            moldPaint.shader = if (pressed) capSunken else capRaised
-            canvas.drawCircle(cx, capY, r, moldPaint)
-            moldPaint.shader = null
-
-            // Bevelled edge.
-            arcRect(cx, capY, r * 0.955f)
-            bevelPaint.strokeWidth = r * 0.10f
-            bevelPaint.color = withAlpha(Color.WHITE, if (pressed) 18 else 66)
-            canvas.drawArc(tmpRect, 186f, 150f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.BLACK, if (pressed) 130 else 85)
-            canvas.drawArc(tmpRect, 6f, 150f, false, bevelPaint)
-
-            // Coloured ring for face/home buttons.
-            if (rimColor != 0) {
-                strokePaint.color = withAlpha(rimColor, if (pressed) 255 else 165)
-                canvas.drawCircle(cx, capY, r * 0.98f, strokePaint)
-            }
-
-            // Specular glint on the crown.
-            if (!pressed) {
-                arcRect(cx, capY - r * 0.10f, r * 0.62f)
-                bevelPaint.strokeWidth = r * 0.13f
-                bevelPaint.color = withAlpha(Color.WHITE, 30)
-                canvas.drawArc(tmpRect, 205f, 105f, false, bevelPaint)
-            }
-        }
-
-        /** Vertical offset the cap currently sits at (for labels). */
-        fun capSink(r: Float): Float = if (pressed) r * 0.07f else 0f
     }
 
     /**
@@ -234,52 +221,84 @@ class ControllerView @JvmOverloads constructor(
     private inner class PadButton(
         var label: String,
         val buttonIndex: Int,
-        var labelColor: Int = textColor,
+        var labelColor: Int? = null,
         var labelScale: Float = 1f,
-        val rimmed: Boolean = false,
         val isHome: Boolean = false
     ) : Control() {
         override val editName: String get() = label
 
         private val longPressRunnable = Runnable {
             if (linkState != LinkState.CONNECTED) {
-                haptics.press()
                 listener?.onHomeLongPress()
             }
         }
 
         /** Where the finger landed, so a trigger can tell how far it has since slid. */
         private var downY = 0f
+        private var homeDownAt = 0L
 
-        private val isTrigger: Boolean
-            get() = buttonIndex == HidConstants.BTN_L2 || buttonIndex == HidConstants.BTN_R2
+        private val isTrigger = buttonIndex == HidConstants.BTN_L2 || buttonIndex == HidConstants.BTN_R2
+        private val triggerLimit = if (isTrigger) TravelLimit() else null
+
+        private val isPedal: Boolean
+            get() = tuning.racingTriggers && skin != Skin.TOUCH
+
+        private var inBounds = true
+        override val pressed: Boolean get() = super.pressed && (inBounds || isEditingLayout)
 
         override fun onDown(x: Float, y: Float) {
             downY = y
-            touchState.setButton(buttonIndex, true)
-            setTrigger(255)
-            // Transmit first, buzz second. The vibrator call takes a moment to
-            // return, and doing it first delays the press reaching the host.
+            inBounds = true
+            if (isTrigger) setTrigger(if (isPedal) 0 else 255)
+            else touchState.setButton(buttonIndex, true)
+            // Deliver the input before playing either local effect.
             notifyChanged()
-            haptics.press()
-            if (isHome) postDelayed(longPressRunnable, 700)
+            triggerLimit?.reset()
+            pressFeedback(isShoulder && triggerLimit?.trigger(triggerLevel) == true)
+            if (isHome && linkState != LinkState.CONNECTED) {
+                homeDownAt = SystemClock.uptimeMillis()
+                postDelayed(longPressRunnable, 700)
+            }
         }
 
-        /**
-         * Sliding up from a trigger eases it off; everything else ignores movement.
-         *
-         * A press still starts at full scale and a finger that stays put never changes, so
-         * tapping and holding behave exactly as they always have. This only adds a way to
-         * feather a throttle, which a button alone cannot do.
-         */
         override fun onMove(x: Float, y: Float) {
-            if (!isTrigger) return
-            val value = ControlGeometry.triggerValue(y - downY, radius)
-            if (setTrigger(value)) notifyChanged()
+            if (isTrigger) {
+                val available = (if (isPedal) height - downY else downY) - dp(4f)
+                val value = ControlGeometry.triggerValue(
+                    y - downY, radius, isPedal, tuning.triggerSensitivity,
+                    tuning.triggerDeadZone, available.coerceAtLeast(dp(12f))
+                )
+                val wasPressed = touchState.isPressed(buttonIndex)
+                if (setTrigger(value)) {
+                    notifyChanged()
+                    if (isShoulder && triggerLimit?.trigger(value) == true) queueCue(Cue.STOP)
+                    if (wasPressed != touchState.isPressed(buttonIndex)) {
+                        // Crossing the trigger's digital threshold is tactile only.
+                        queueCue(Cue.TICK, audible = false)
+                    }
+                }
+                return
+            }
+            // Let a thumb drift a little, but release a button it clearly left. Never
+            // transfer that pointer to a neighbour, and do not cancel other fingers.
+            val inside = if (inBounds) hypot(x - cx, y - cy) <= radius * 1.45f else contains(x, y)
+            if (inside == inBounds) return
+            inBounds = inside
+            animatePress(inside)
+            if (isHome && !inside) {
+                homeDownAt = 0L
+                removeCallbacks(longPressRunnable)
+            }
+            touchState.setButton(buttonIndex, inside)
+            notifyChanged()
+            if (inside) queueCue(Cue.PRESS)
         }
 
         override fun onUp() {
-            if (isHome) removeCallbacks(longPressRunnable)
+            if (isHome) {
+                homeDownAt = 0L
+                removeCallbacks(longPressRunnable)
+            }
             touchState.setButton(buttonIndex, false)
             setTrigger(0)
             notifyChanged()
@@ -289,175 +308,79 @@ class ControllerView @JvmOverloads constructor(
          * L2/R2 are triggers, so they drive the analog axis as well as the button bit — games
          * that read a throttle need the axis. Returns whether anything actually changed.
          */
-        private fun setTrigger(value: Int): Boolean = when (buttonIndex) {
-            HidConstants.BTN_L2 -> (touchState.lt != value).also { touchState.lt = value }
-            HidConstants.BTN_R2 -> (touchState.rt != value).also { touchState.rt = value }
-            else -> false
+        private val triggerLevel: Int
+            get() = if (buttonIndex == HidConstants.BTN_L2) touchState.lt else touchState.rt
+
+        private fun setTrigger(value: Int): Boolean {
+            if (!isTrigger || triggerLevel == value) return false
+            touchState.setButton(
+                buttonIndex, ControlGeometry.triggerPressed(value, touchState.isPressed(buttonIndex))
+            )
+            if (buttonIndex == HidConstants.BTN_L2) touchState.lt = value else touchState.rt = value
+            return true
         }
 
-        /**
-         * Draw this button as a rounded bar instead of a circle.
-         *
-         * Set by [applySkin] for the PlayStation skin's L1/L2/R1/R2 and cleared for every other
-         * skin, so the Xbox/SNES/NES/Game Boy shoulders keep the shape they have always had.
-         */
         var pill = false
 
-        private var pillKeyX = Float.NaN
-        private var pillKeyY = Float.NaN
-        private var pillKeyR = Float.NaN
-        private var pillRaised: LinearGradient? = null
-        private var pillSunken: LinearGradient? = null
-        private var pillBevel: LinearGradient? = null
+        val isShoulder get() = this === btnL1 || this === btnR1 || this === btnL2 || this === btnR2
 
-        /** Same caching rule as the circular caps: shaders follow geometry, not frames. */
-        private fun ensurePillShaders(halfHeight: Float) {
-            if (cx == pillKeyX && cy == pillKeyY && radius == pillKeyR) return
-            pillKeyX = cx; pillKeyY = cy; pillKeyR = radius
-            pillRaised = LinearGradient(
-                cx, cy - halfHeight, cx, cy + halfHeight, capLit, capShade, Shader.TileMode.CLAMP
-            )
-            pillSunken = LinearGradient(
-                cx, cy - halfHeight, cx, cy + halfHeight, capPressedDeep, capPressedRise,
-                Shader.TileMode.CLAMP
-            )
-            // One gradient stroke does the job of the two arcs a circle needs: bright along the
-            // top edge, dark along the bottom, with the transition falling where the light would.
-            pillBevel = LinearGradient(
-                cx, cy - halfHeight, cx, cy + halfHeight,
-                withAlpha(Color.WHITE, 72), withAlpha(Color.BLACK, 120), Shader.TileMode.CLAMP
-            )
-        }
+        val isCaption get() = skin != Skin.XBOX && (this === btnShare || this === btnOptions)
 
-        private fun pillRect(x: Float, y: Float, halfWidth: Float, halfHeight: Float) {
-            tmpRect.set(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)
-        }
-
-        private fun drawPill(canvas: Canvas) {
-            val halfWidth = ControlGeometry.PILL_HALF_WIDTH * radius
-            val halfHeight = ControlGeometry.PILL_HALF_HEIGHT * radius
-            ensurePillShaders(halfHeight)
-            val sink = if (pressed) halfHeight * 0.12f else 0f
-            val capY = cy + sink
-
-            if (pressed) {
-                glowPaint.color = accentColor
-                glowPaint.alpha = 70
-                val glowH = halfHeight * 1.34f
-                pillRect(cx, cy, halfWidth * 1.14f, glowH)
-                canvas.drawRoundRect(tmpRect, glowH, glowH, glowPaint)
-            }
-
-            // The socket the bar sits in.
-            moldPaint.shader = null
-            moldPaint.color = socketColor
-            val socketH = halfHeight * 1.24f
-            pillRect(cx, cy + halfHeight * 0.08f, halfWidth * 1.07f, socketH)
-            canvas.drawRoundRect(tmpRect, socketH, socketH, moldPaint)
-
-            // Cast shadow — only while the bar stands proud of the socket.
-            if (!pressed) {
-                moldPaint.color = withAlpha(Color.BLACK, 90)
-                pillRect(cx, capY + halfHeight * 0.17f, halfWidth * 0.99f, halfHeight)
-                canvas.drawRoundRect(tmpRect, halfHeight, halfHeight, moldPaint)
-            }
-
-            // The bar itself.
-            moldPaint.shader = if (pressed) pillSunken else pillRaised
-            pillRect(cx, capY, halfWidth, halfHeight)
-            canvas.drawRoundRect(tmpRect, halfHeight, halfHeight, moldPaint)
-            moldPaint.shader = null
-
-            // Bevelled edge.
-            bevelPaint.strokeWidth = halfHeight * 0.17f
-            bevelPaint.shader = pillBevel
-            val bevelH = halfHeight * 0.90f
-            pillRect(cx, capY, halfWidth * 0.95f, bevelH)
-            canvas.drawRoundRect(tmpRect, bevelH, bevelH, bevelPaint)
-            bevelPaint.shader = null
-
-            // Engraved label, same two-pass stamp as the round caps. Sized against the bar's
-            // height rather than the radius so "L1" never crowds the rounded ends.
-            textPaint.textSize = halfHeight * 0.92f * labelScale
-            val baseline = capY - (textPaint.ascent() + textPaint.descent()) / 2f
-            textPaint.color = withAlpha(Color.BLACK, 120)
-            canvas.drawText(label, cx, baseline + radius * 0.035f, textPaint)
-            textPaint.color = if (pressed) brighten(labelColor) else labelColor
-            canvas.drawText(label, cx, baseline, textPaint)
-        }
-
-        /**
-         * The circular hit area, plus the bar when there is one.
-         *
-         * A union, never a replacement: the circle is what guarantees the 48dp minimum target,
-         * so the bar can only add to it. The corners of a wide bar sit just outside the circle
-         * and would otherwise look pressable without being so.
-         */
         override fun contains(x: Float, y: Float): Boolean {
             if (super.contains(x, y)) return true
-            return pill && ControlGeometry.pillContains(x - cx, y - cy, radius)
+            if (isCaption) return PadBounds.labelContains(x - cx, y - cy, radius)
+            if (!isShoulder) return false
+            if (pill) return ControlGeometry.pillContains(x - cx, y - cy, radius)
+            return abs(x - cx) <= radius * ControlGeometry.PILL_HALF_WIDTH &&
+                abs(y - cy) <= radius * ControlGeometry.PILL_HALF_HEIGHT
         }
 
         override fun draw(canvas: Canvas) {
-            if (pill) {
-                drawPill(canvas)
-                return
-            }
-            val tint = if (rimmed) labelColor else accentColor
-            if (isHome) drawHalo(canvas)
-            if (pressed) {
-                glowPaint.color = tint
-                glowPaint.alpha = 70
-                canvas.drawCircle(cx, cy, radius * 1.20f, glowPaint)
-            }
-            drawMoldedCap(canvas, radius, if (rimmed) labelColor else 0)
-
-            // Engraved label: a dark offset copy under the glyph makes it read
-            // as stamped into the plastic rather than printed on top.
-            val capY = cy + capSink(radius)
-            textPaint.textSize = radius * 0.72f * labelScale
-            val baseline = capY - (textPaint.ascent() + textPaint.descent()) / 2f
-            textPaint.color = withAlpha(Color.BLACK, 120)
-            canvas.drawText(label, cx, baseline + radius * 0.035f, textPaint)
-            textPaint.color = if (pressed) brighten(labelColor) else labelColor
-            canvas.drawText(label, cx, baseline, textPaint)
-        }
-
-        /**
-         * Neon status halo around the PS/home button, like a controller's
-         * light ring: faint when idle, pulsing electric cyan while the phone
-         * is discoverable, steady neon green once connected. A dark separator
-         * ring underneath keeps it readable on any background.
-         */
-        private fun drawHalo(canvas: Canvas) {
-            haloPaint.strokeWidth = radius * 0.09f
-            haloPaint.color = Color.BLACK
-            haloPaint.alpha = 150
-            canvas.drawCircle(cx, cy, radius * 1.14f, haloPaint)
-            when (linkState) {
-                LinkState.CONNECTED -> neonRing(canvas, neonGreen, 1f)
-                LinkState.DISCOVERABLE -> {
-                    val t = (SystemClock.uptimeMillis() % 1400L) / 1400f
-                    neonRing(canvas, neonCyan, 0.35f + 0.65f * abs(sin(t * PI)).toFloat())
-                    postInvalidateOnAnimation()
+            val force = pressure()
+            when {
+                isHome -> {
+                    val pending = homeDownAt != 0L && linkState == LinkState.IDLE
+                    val hold = if (pending) ((frameTime - homeDownAt) / 700f).coerceIn(0f, 1f) else 0f
+                    controls.home(canvas, cx, cy, radius, force, linkState, hold)
+                    if ((pending && hold < 1f) || linkState == LinkState.DISCOVERABLE) {
+                        postInvalidateOnAnimation()
+                    }
                 }
-                LinkState.IDLE -> neonRing(canvas, Color.WHITE, 0.16f)
+                isShoulder -> {
+                    val leftCap = this === btnL2 || this === btnR1 ||
+                        (skin == Skin.SNES && this === btnL1)
+                    controls.shoulder(canvas, cx, cy, radius, force, label, leftCap,
+                        isTrigger, pill || skin == Skin.SNES, if (isTrigger) triggerLevel / 255f else 0f)
+                }
+                isCaption -> controls.caption(canvas, cx, cy, radius, force, label)
+                skin == Skin.XBOX && (this === btnShare || this === btnOptions) ->
+                    controls.utility(canvas, cx, cy, radius, force, this === btnOptions)
+                else -> {
+                    val face = this === faceTop || this === faceBottom ||
+                        this === faceRight || this === faceLeft
+                    val color = when {
+                        face -> labelColor
+                        this === touchFire -> palette.tertiary
+                        this === touchAim -> palette.secondary
+                        else -> null
+                    }
+                    val size = when {
+                        face -> 0.99f
+                        this === btnL3 || this === btnR3 -> 0.74f
+                        else -> max(0.46f, labelScale)
+                    }
+                    val onTint = when {
+                        this === touchFire -> palette.onTertiary
+                        this === touchAim -> palette.onSecondary
+                        else -> null
+                    }
+                    controls.key(canvas, cx, cy, radius, force, label, size, color, face && skin == Skin.PS, onTint)
+                    if (isTrigger && pressed) {
+                        val ink = if (force > 0.4f) palette.onPrimary else onTint ?: palette.text
+                        controls.meter(canvas, radius, triggerLevel / 255f, ink, cy + radius * 0.50f, cx)
+                    }
+                }
             }
-        }
-
-        /** Three concentric strokes with alpha falloff = a neon glow. */
-        private fun neonRing(canvas: Canvas, color: Int, intensity: Float) {
-            val r = radius * 1.30f
-            haloPaint.color = color
-            haloPaint.strokeWidth = radius * 0.34f      // wide outer bloom
-            haloPaint.alpha = (34 * intensity).toInt()
-            canvas.drawCircle(cx, cy, r, haloPaint)
-            haloPaint.strokeWidth = radius * 0.18f      // mid glow
-            haloPaint.alpha = (90 * intensity).toInt()
-            canvas.drawCircle(cx, cy, r, haloPaint)
-            haloPaint.strokeWidth = radius * 0.07f      // bright core
-            haloPaint.alpha = (255 * intensity).toInt()
-            canvas.drawCircle(cx, cy, r, haloPaint)
         }
     }
 
@@ -475,25 +398,33 @@ class ControllerView @JvmOverloads constructor(
         private var knobX = 0f
         private var knobY = 0f
         private var active = false
+        private val origin = TouchModeGeometry.FloatingStick.Origin()
+        private val reading = ControlGeometry.StickReading()
+        private val limit = TravelLimit()
+        private val rotation = StickClicks()
 
         override fun onDown(x: Float, y: Float) {
             originX = x
             originY = y
             active = true
+            limit.reset()
+            rotation.reset()
             knobX = 0f
             knobY = 0f
-            haptics.press()
+            pressFeedback()
             invalidate()
         }
 
         override fun onMove(x: Float, y: Float) {
             val travel = radius * ControlGeometry.STICK_TRAVEL
-            val origin = TouchModeGeometry.FloatingStick.follow(originX, originY, x, y, travel)
+            TouchModeGeometry.FloatingStick.follow(originX, originY, x, y, travel, origin)
             originX = origin.x
             originY = origin.y
-            val reading = ControlGeometry.stickReading(x - originX, y - originY, radius)
+            ControlGeometry.stickReading(x - originX, y - originY, radius, tuning.left, reading)
             knobX = reading.knobX
             knobY = reading.knobY
+            if (rotation.move(knobX, knobY, radius * ControlGeometry.STICK_TRAVEL)) queueTickSound()
+            if (limit.stick(knobX, knobY, radius)) queueCue(Cue.STOP)
             if (touchState.lx != reading.x || touchState.ly != reading.y) {
                 touchState.lx = reading.x
                 touchState.ly = reading.y
@@ -514,24 +445,8 @@ class ControllerView @JvmOverloads constructor(
         }
 
         override fun draw(canvas: Canvas) {
-            // A faint resting ring shows where the zone is; once a thumb is down the stick is
-            // drawn where that thumb actually put it.
-            val baseX = if (active) originX else cx
-            val baseY = if (active) originY else cy
-            strokePaint.color = withAlpha(outlineColor, if (active) 120 else 55)
-            canvas.drawCircle(baseX, baseY, radius * ControlGeometry.STICK_TRAVEL, strokePaint)
-            moldPaint.shader = null
-            moldPaint.color = withAlpha(Color.BLACK, if (active) 90 else 45)
-            canvas.drawCircle(baseX, baseY, radius * 0.92f, moldPaint)
-
-            val kx = baseX + knobX
-            val ky = baseY + knobY
-            moldPaint.color = withAlpha(Color.BLACK, 120)
-            canvas.drawCircle(kx, ky + radius * 0.05f, radius * 0.40f, moldPaint)
-            moldPaint.color = if (active) accentColor else withAlpha(textColor, 150)
-            canvas.drawCircle(kx, ky, radius * 0.38f, moldPaint)
-            strokePaint.color = withAlpha(Color.WHITE, 60)
-            canvas.drawCircle(kx, ky, radius * 0.38f, strokePaint)
+            controls.stick(canvas, if (active) originX else cx, if (active) originY else cy,
+                radius, knobX, knobY, pressure(), true)
         }
     }
 
@@ -547,6 +462,7 @@ class ControllerView @JvmOverloads constructor(
         private var lastY = 0f
         private var downX = 0f
         private var downY = 0f
+        private var homeDownAt = 0L
         private var moved = false
 
         /** Only ever takes a touch no button wanted. */
@@ -605,7 +521,7 @@ class ControllerView @JvmOverloads constructor(
         override fun onDown(x: Float, y: Float) {
             touchState.hat = direction
             notifyChanged()
-            haptics.press()
+            pressFeedback()
         }
 
         override fun onUp() {
@@ -616,13 +532,7 @@ class ControllerView @JvmOverloads constructor(
         }
 
         override fun draw(canvas: Canvas) {
-            drawMoldedCap(canvas, radius, 0)
-            val capY = cy + capSink(radius)
-            textPaint.textSize = radius * 0.78f
-            textPaint.color = if (pressed) brighten(textColor) else dimTextColor
-            canvas.drawText(
-                label, cx, capY - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint
-            )
+            controls.key(canvas, cx, cy, radius, pressure(), label, 0.92f, null, false)
         }
     }
 
@@ -648,144 +558,20 @@ class ControllerView @JvmOverloads constructor(
             if (newHat != touchState.hat) {
                 touchState.hat = newHat
                 notifyChanged()
-                if (first) haptics.press() else haptics.tick()
-            } else if (first) {
-                haptics.press()
+                if (newHat != HidConstants.HAT_NEUTRAL) {
+                    if (first) pressFeedback() else queueCue(Cue.TICK)
+                }
             }
         }
 
-        /**
-         * One moulded cross on a pivot, the way a Game Boy or DualShock pad
-         * works: a single continuous piece with no seams cut through it, sunk
-         * in a shallow dish. Pushing a direction rocks the whole cross that
-         * way — the pressed side dips into shadow and the opposite side lifts
-         * — so a thumb resting in the middle can roll between directions.
-         */
-        override fun draw(canvas: Canvas) {
-            val arm = radius * 0.30f
-            val len = radius * 0.84f
-            val hat = touchState.hat
-            val up = hat == 7 || hat == 0 || hat == 1
-            val right = hat == 1 || hat == 2 || hat == 3
-            val down = hat == 3 || hat == 4 || hat == 5
-            val left = hat == 5 || hat == 6 || hat == 7
-
-            ensureCross(arm, len)
-
-            // Housing: a real pad has no black plate behind the cross, just a
-            // shallow hollow the piece pivots in. Kept tight to the cross and
-            // faded at its edge so it reads as recessed shell, not a disc.
-            moldPaint.shader = null
-            val housingR = len * 1.16f
-            moldPaint.color = withAlpha(Color.BLACK, 70)
-            canvas.drawCircle(cx, cy + radius * 0.02f, housingR, moldPaint)
-            moldPaint.color = withAlpha(Color.BLACK, 60)
-            canvas.drawCircle(cx, cy + radius * 0.02f, housingR * 0.93f, moldPaint)
-            bevelPaint.strokeWidth = radius * 0.045f
-            bevelPaint.color = withAlpha(Color.BLACK, 120)
-            arcRect(cx, cy + radius * 0.02f, housingR * 0.99f)
-            canvas.drawArc(tmpRect, 195f, 150f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.WHITE, 26)
-            canvas.drawArc(tmpRect, 15f, 150f, false, bevelPaint)
-
-            // How far the cross tips, and toward where.
-            val tilt = radius * 0.05f
-            val tx = (if (right) 1f else 0f) - (if (left) 1f else 0f)
-            val ty = (if (down) 1f else 0f) - (if (up) 1f else 0f)
-            val norm = if (tx != 0f && ty != 0f) 0.707f else 1f
-
-            canvas.save()
-            canvas.translate(cx + tx * tilt * norm, cy + ty * tilt * norm)
-
-            // Moulded edge: a dark copy underneath gives the piece thickness.
-            moldPaint.color = withAlpha(Color.BLACK, 150)
-            canvas.save()
-            canvas.translate(0f, radius * 0.055f)
-            canvas.drawPath(crossPath, moldPaint)
-            canvas.restore()
-
-            // The cross itself — one shape, one gradient, no seams.
-            moldPaint.shader = crossShader(-len, len)
-            canvas.drawPath(crossPath, moldPaint)
-            moldPaint.shader = null
-
-            // Bevel: lit along the top edge, shadowed along the bottom.
-            bevelPaint.strokeWidth = radius * 0.055f
-            canvas.save()
-            canvas.clipRect(-len, -len, len, 0f)
-            bevelPaint.color = withAlpha(Color.WHITE, 62)
-            canvas.drawPath(crossPath, bevelPaint)
-            canvas.restore()
-            canvas.save()
-            canvas.clipRect(-len, 0f, len, len)
-            bevelPaint.color = withAlpha(Color.BLACK, 110)
-            canvas.drawPath(crossPath, bevelPaint)
-            canvas.restore()
-
-            // Thumb dish in the middle — a soft depression, not a button.
-            moldPaint.color = withAlpha(Color.BLACK, 46)
-            canvas.drawCircle(0f, 0f, arm * 0.80f, moldPaint)
-            moldPaint.color = withAlpha(Color.BLACK, 34)
-            canvas.drawCircle(0f, 0f, arm * 0.55f, moldPaint)
-            bevelPaint.strokeWidth = radius * 0.022f
-            bevelPaint.color = withAlpha(Color.WHITE, 20)
-            arcRect(0f, 0f, arm * 0.80f)
-            canvas.drawArc(tmpRect, 15f, 150f, false, bevelPaint)
-
-            // The side being pushed sits in shadow; soft, clipped to the piece.
-            if (hat != HidConstants.HAT_NEUTRAL) {
-                canvas.save()
-                canvas.clipPath(crossPath)
-                val px = tx * len * norm
-                val py = ty * len * norm
-                moldPaint.color = withAlpha(Color.BLACK, 52)
-                canvas.drawCircle(px, py, len * 0.95f, moldPaint)
-                canvas.drawCircle(px, py, len * 0.62f, moldPaint)
-                canvas.restore()
-            }
-
-            // Arrows ride with the piece.
-            drawDirArrow(canvas, 0f, -len * 0.70f, radius * 0.150f, 0f, up)
-            drawDirArrow(canvas, len * 0.70f, 0f, radius * 0.150f, 90f, right)
-            drawDirArrow(canvas, 0f, len * 0.70f, radius * 0.150f, 180f, down)
-            drawDirArrow(canvas, -len * 0.70f, 0f, radius * 0.150f, 270f, left)
-
-            canvas.restore()
-        }
-
-        /** Cross silhouette, centred on the origin, rebuilt only on resize. */
-        private var crossArm = Float.NaN
-        private var crossLen = Float.NaN
-        private val crossPath = Path()
-
-        private fun ensureCross(arm: Float, len: Float) {
-            if (arm == crossArm && len == crossLen) return
-            crossArm = arm
-            crossLen = len
-            val round = arm * 0.55f
-            crossPath.reset()
-            tmpRect.set(-arm, -len, arm, len)
-            crossPath.addRoundRect(tmpRect, round, round, Path.Direction.CW)
-            scratchPath.reset()
-            tmpRect.set(-len, -arm, len, arm)
-            scratchPath.addRoundRect(tmpRect, round, round, Path.Direction.CW)
-            // Union so the piece has one continuous outline instead of two
-            // overlapping bars with a seam where they cross.
-            crossPath.op(scratchPath, Path.Op.UNION)
-        }
-
-        private fun drawDirArrow(
-            canvas: Canvas, x: Float, y: Float, size: Float, rotation: Float, active: Boolean
-        ) {
-            arrowPaint.color = withAlpha(Color.BLACK, 130)
-            drawArrow(canvas, x, y + size * 0.16f, size, rotation)
-            arrowPaint.color = if (active) neonCyan else dpadArrowColor
-            drawArrow(canvas, x, y, size, rotation)
-        }
+        override fun draw(canvas: Canvas) = controls.dpad(canvas, cx, cy, radius, touchState.hat)
     }
 
     /** Analog stick driving one axis pair. */
     private inner class Stick(val isLeft: Boolean) : Control() {
+        private val reading = ControlGeometry.StickReading()
+        private val limit = TravelLimit()
+        private val rotation = StickClicks()
         override val editName: String
             get() = context.getString(
                 if (isLeft) R.string.edit_name_left_stick else R.string.edit_name_right_stick
@@ -795,11 +581,18 @@ class ControllerView @JvmOverloads constructor(
         private var knobY = 0f
 
         override fun onDown(x: Float, y: Float) {
+            limit.reset()
+            rotation.reset()
             update(x, y)
-            haptics.press()
+            rotation.move(knobX, knobY, radius * ControlGeometry.STICK_TRAVEL)
+            pressFeedback(limit.stick(knobX, knobY, radius))
         }
 
-        override fun onMove(x: Float, y: Float) = update(x, y)
+        override fun onMove(x: Float, y: Float) {
+            update(x, y)
+            if (rotation.move(knobX, knobY, radius * ControlGeometry.STICK_TRAVEL)) queueTickSound()
+            if (limit.stick(knobX, knobY, radius)) queueCue(Cue.STOP)
+        }
 
         override fun onUp() {
             knobX = 0f
@@ -811,7 +604,8 @@ class ControllerView @JvmOverloads constructor(
             // Travel, clamping and the dead zone all live in ControlGeometry so they can be
             // tested. The knob position is kept separate from the axis values, so resting
             // inside the dead zone still moves the drawn thumb instead of looking stuck.
-            val reading = ControlGeometry.stickReading(x - cx, y - cy, radius)
+            val profile = if (isLeft) tuning.left else tuning.right
+            ControlGeometry.stickReading(x - cx, y - cy, radius, profile, reading)
             knobX = reading.knobX
             knobY = reading.knobY
             setAxes(reading.x, reading.y)
@@ -833,189 +627,62 @@ class ControllerView @JvmOverloads constructor(
             }
         }
 
-        /**
-         * A thumbstick standing in a deep well. The head is a dome: a bright
-         * crown, a rim-lit grippy lip, and a concave face that catches light
-         * on its far wall. It throws a contact shadow onto the well floor
-         * that lengthens and shifts as the stick is pushed, which is what
-         * sells it as a solid object standing above the surface.
-         */
-        override fun draw(canvas: Canvas) {
-            val kx = cx + knobX
-            val ky = cy + knobY
-            val capR = radius * 0.56f
-            val travel = hypot(knobX.toDouble(), knobY.toDouble()).toFloat()
-            val lean = if (radius > 0f) (travel / (radius * 0.82f)).coerceIn(0f, 1f) else 0f
-
-            // Well: deep, with a dark upper rim and a lit lower rim so it
-            // reads as a hole rather than a disc.
-            moldPaint.shader = null
-            moldPaint.color = wellColor
-            canvas.drawCircle(cx, cy, radius, moldPaint)
-            moldPaint.color = withAlpha(Color.BLACK, 110)
-            canvas.drawCircle(cx, cy, radius * 0.90f, moldPaint)
-            bevelPaint.strokeWidth = radius * 0.10f
-            bevelPaint.color = withAlpha(Color.BLACK, 185)
-            arcRect(cx, cy, radius * 0.95f)
-            canvas.drawArc(tmpRect, 185f, 165f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.WHITE, 34)
-            canvas.drawArc(tmpRect, 5f, 165f, false, bevelPaint)
-
-            // Travel ring, lit while the stick is in hand.
-            strokePaint.color =
-                withAlpha(if (pressed) accentColor else outlineColor, if (pressed) 170 else 70)
-            canvas.drawCircle(cx, cy, radius * 0.86f, strokePaint)
-
-            // Contact shadow: grows and stretches away as the stick leans.
-            moldPaint.color = withAlpha(Color.BLACK, 150)
-            canvas.drawCircle(
-                kx + knobX * 0.10f,
-                ky + radius * (0.11f + 0.05f * lean),
-                capR * (1.02f + 0.05f * lean),
-                moldPaint
-            )
-
-            // Dome.
-            moldPaint.shader = LinearGradient(
-                kx, ky - capR, kx, ky + capR, capCrown, capSkirt, Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(kx, ky, capR, moldPaint)
-            moldPaint.shader = null
-
-            // Grippy lip around the head.
-            bevelPaint.strokeWidth = capR * 0.18f
-            bevelPaint.color = withAlpha(Color.WHITE, 78)
-            arcRect(kx, ky, capR * 0.91f)
-            canvas.drawArc(tmpRect, 192f, 148f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.BLACK, 135)
-            canvas.drawArc(tmpRect, 12f, 148f, false, bevelPaint)
-
-            // Concave face: shadowed near wall, lit far wall.
-            moldPaint.color = withAlpha(Color.BLACK, 92)
-            canvas.drawCircle(kx, ky, capR * 0.60f, moldPaint)
-            bevelPaint.strokeWidth = capR * 0.13f
-            bevelPaint.color = withAlpha(Color.WHITE, 40)
-            arcRect(kx, ky, capR * 0.57f)
-            canvas.drawArc(tmpRect, 20f, 140f, false, bevelPaint)
-            bevelPaint.color = withAlpha(Color.BLACK, 90)
-            canvas.drawArc(tmpRect, 200f, 140f, false, bevelPaint)
-
-            // Crown glint.
-            bevelPaint.strokeWidth = capR * 0.15f
-            bevelPaint.color = withAlpha(Color.WHITE, 46)
-            arcRect(kx, ky - capR * 0.06f, capR * 0.80f)
-            canvas.drawArc(tmpRect, 208f, 96f, false, bevelPaint)
-        }
+        override fun draw(canvas: Canvas) =
+            controls.stick(canvas, cx, cy, radius, knobX, knobY, pressure(), isLeft)
     }
 
     /** Settings gear — opens the connection/skin menu instead of sending input. */
     private inner class GearButton : Control() {
+        private var armed = false
         override val editName: String get() = context.getString(R.string.edit_name_settings)
 
         override fun onDown(x: Float, y: Float) {
-            haptics.press()
+            armed = true
         }
 
+        override fun onMove(x: Float, y: Float) {
+            if (!contains(x, y)) armed = false
+        }
+
+        override fun onCancel() { armed = false }
+
         override fun onUp() {
-            listener?.onOpenSettings()
+            if (armed) listener?.onOpenSettings()
+            armed = false
         }
 
         override fun draw(canvas: Canvas) {
-            drawMoldedCap(canvas, radius, 0)
-            val capY = cy + capSink(radius)
-            textPaint.textSize = radius
-            val baseline = capY - (textPaint.ascent() + textPaint.descent()) / 2f
-            textPaint.color = withAlpha(Color.BLACK, 120)
-            canvas.drawText("⚙", cx, baseline + radius * 0.04f, textPaint)
-            textPaint.color = textColor
-            canvas.drawText("⚙", cx, baseline, textPaint)
+            controls.gear(canvas, cx, cy, radius, pressure())
         }
     }
 
-    // ------------------------------------------------------------------ paints
-
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f
-    }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        isFakeBoldText = true
-    }
-    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val moldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val tmpRect = RectF()
-
-    // Molded-plastic palette: lit crown, shadowed skirt, near-black socket.
-    private val capLit = Color.parseColor("#474D69")
-    private val capShade = Color.parseColor("#202432")
-    private val capPressedDeep = Color.parseColor("#171A24")
-    private val capPressedRise = Color.parseColor("#343A52")
-    private val socketColor = Color.parseColor("#0C0E15")
-    private val wellColor = Color.parseColor("#090B11")
-    // Sticks read as taller than the flat caps, so they get a brighter crown
-    // and a deeper skirt than the button gradient.
-    private val capCrown = Color.parseColor("#585F80")
-    private val capSkirt = Color.parseColor("#1B1E2A")
-
-    private fun arcRect(x: Float, y: Float, r: Float) {
-        tmpRect.set(x - r, y - r, x + r, y + r)
+        strokeWidth = dp(1.3f)
     }
 
-    /** Vertical gradient reused for the d-pad cross. */
-    private fun crossShader(top: Float, bottom: Float): LinearGradient =
-        LinearGradient(0f, top, 0f, bottom, capLit, capShade, Shader.TileMode.CLAMP)
-
-    /** Lift a color toward white — used for labels on a pressed cap. */
-    private fun brighten(color: Int): Int = Color.rgb(
-        (Color.red(color) + (255 - Color.red(color)) * 0.45f).toInt(),
-        (Color.green(color) + (255 - Color.green(color)) * 0.45f).toInt(),
-        (Color.blue(color) + (255 - Color.blue(color)) * 0.45f).toInt()
-    )
-    private val neonCyan = Color.parseColor("#2BE4FF")
-    private val neonGreen = Color.parseColor("#3BFFA8")
-    private val arrowPath = Path()
-    private val scratchPath = Path()
-
-    // Background gradients: deep navy fading to indigo (Game Boy skin goes green).
-    private val bgTop = Color.parseColor("#0C0D16")
-    private val bgBottom = Color.parseColor("#1A1E33")
-    private val gbBgTop = Color.parseColor("#131F18")
-    private val gbBgBottom = Color.parseColor("#20301F")
-    private val dpadArrowColor = Color.parseColor("#A9AEC6")
-    private val outlineColor = Color.parseColor("#3A3D52")
-    private val textColor = Color.parseColor("#E8E9F0")
-    private val dimTextColor = Color.parseColor("#8A8FA8")
-    private val accentColor = Color.parseColor("#6C79FF")
-
-    /** Ring round the control the layout editor's size slider is currently pointed at. */
-    private val selectionColor = Color.parseColor("#39E58C")
+    private val accentColor get() = palette.primary
+    private val selectionColor get() = palette.tertiary
 
     // PS face colors
-    private val psTriangleColor = Color.parseColor("#2ECC71")
-    private val psCircleColor = Color.parseColor("#E74C3C")
-    private val psCrossColor = Color.parseColor("#3498DB")
-    private val psSquareColor = Color.parseColor("#E78FB3")
+    private val psTriangleColor = "#77E4A2".toColorInt()
+    private val psCircleColor = "#FF938A".toColorInt()
+    private val psCrossColor = "#8CC9FF".toColorInt()
+    private val psSquareColor = "#FF9FCE".toColorInt()
 
     // SNES (Super Famicom) face colors: X blue, A red, B yellow, Y green
-    private val snesXColor = Color.parseColor("#3B6EE0")
-    private val snesAColor = Color.parseColor("#D93025")
-    private val snesBColor = Color.parseColor("#F4B400")
-    private val snesYColor = Color.parseColor("#0F9D58")
+    private val snesXColor = "#86B7FF".toColorInt()
+    private val snesAColor = "#FF857E".toColorInt()
+    private val snesBColor = "#FFD86B".toColorInt()
+    private val snesYColor = "#89E5A8".toColorInt()
 
     // Xbox face colours (A green, B red, X blue, Y amber)
-    private val xbA = Color.parseColor("#6CC24A")
-    private val xbB = Color.parseColor("#E4472D")
-    private val xbX = Color.parseColor("#2E7BD4")
-    private val xbY = Color.parseColor("#F2C230")
-    private val nesColor = Color.parseColor("#E4404A")
-    private val gbColor = Color.parseColor("#B48CC8")
+    private val xbA = "#A2E889".toColorInt()
+    private val xbB = "#FF9289".toColorInt()
+    private val xbX = "#90C3FF".toColorInt()
+    private val xbY = "#FFDB72".toColorInt()
+    private val nesColor = "#FF777E".toColorInt()
+    private val gbColor = "#ED9CCD".toColorInt()
 
     // ---------------------------------------------------------------- layout
 
@@ -1024,43 +691,43 @@ class ControllerView @JvmOverloads constructor(
     private val dpad = Dpad()
     private val leftStick = Stick(isLeft = true)
     private val rightStick = Stick(isLeft = false)
-    private val faceBottom = PadButton("✕", HidConstants.BTN_CROSS, psCrossColor, rimmed = true)
-    private val faceRight = PadButton("○", HidConstants.BTN_CIRCLE, psCircleColor, rimmed = true)
-    private val faceLeft = PadButton("□", HidConstants.BTN_SQUARE, psSquareColor, rimmed = true)
-    private val faceTop = PadButton("△", HidConstants.BTN_TRIANGLE, psTriangleColor, rimmed = true)
+    private val faceBottom = PadButton("✕", HidConstants.BTN_CROSS, psCrossColor)
+    private val faceRight = PadButton("○", HidConstants.BTN_CIRCLE, psCircleColor)
+    private val faceLeft = PadButton("□", HidConstants.BTN_SQUARE, psSquareColor)
+    private val faceTop = PadButton("△", HidConstants.BTN_TRIANGLE, psTriangleColor)
     private val btnL1 = PadButton("L1", HidConstants.BTN_L1)
     private val btnL2 = PadButton("L2", HidConstants.BTN_L2)
     private val btnR1 = PadButton("R1", HidConstants.BTN_R1)
     private val btnR2 = PadButton("R2", HidConstants.BTN_R2)
-    private val btnL3 = PadButton("L3", HidConstants.BTN_L3, dimTextColor, 0.9f)
-    private val btnR3 = PadButton("R3", HidConstants.BTN_R3, dimTextColor, 0.9f)
-    private val btnShare = PadButton("SHARE", HidConstants.BTN_SHARE, dimTextColor, 0.38f)
-    private val btnOptions = PadButton("OPTIONS", HidConstants.BTN_OPTIONS, dimTextColor, 0.3f)
+    private val btnL3 = PadButton("L3", HidConstants.BTN_L3, labelScale = 0.9f)
+    private val btnR3 = PadButton("R3", HidConstants.BTN_R3, labelScale = 0.9f)
+    private val btnShare = PadButton("SHARE", HidConstants.BTN_SHARE, labelScale = 0.38f)
+    private val btnOptions = PadButton("OPTIONS", HidConstants.BTN_OPTIONS, labelScale = 0.3f)
     private val btnHome =
-        PadButton("PS", HidConstants.BTN_PS, accentColor, 0.8f, rimmed = true, isHome = true)
+        PadButton("PS", HidConstants.BTN_PS, labelScale = 0.8f, isHome = true)
     private val gear = GearButton()
 
     // ---- Touch style only. None of these appear in any other style's control list. ----
     private val moveStick = FloatingMoveStick()
     private val cameraSurface = CameraSurface()
-    private val touchFire = PadButton("FIRE", HidConstants.BTN_R2, accentColor, 0.42f, rimmed = true)
-    private val touchAim = PadButton("AIM", HidConstants.BTN_L2, dimTextColor, 0.46f)
-    private val touchJump = PadButton("JUMP", HidConstants.BTN_CROSS, dimTextColor, 0.40f)
-    private val touchCrouch = PadButton("CROUCH", HidConstants.BTN_CIRCLE, dimTextColor, 0.32f)
-    private val touchUse = PadButton("USE", HidConstants.BTN_SQUARE, dimTextColor, 0.44f)
-    private val touchSwap = PadButton("SWAP", HidConstants.BTN_TRIANGLE, dimTextColor, 0.40f)
-    private val touchSprint = PadButton("SPRINT", HidConstants.BTN_L3, dimTextColor, 0.34f)
-    private val touchBuild = PadButton("BUILD", HidConstants.BTN_L1, dimTextColor, 0.38f)
-    private val touchEdit = PadButton("EDIT", HidConstants.BTN_R1, dimTextColor, 0.42f)
-    private val touchMenu = PadButton("MENU", HidConstants.BTN_OPTIONS, dimTextColor, 0.36f)
-    private val touchMark = PadButton("MARK", HidConstants.BTN_SHARE, dimTextColor, 0.36f)
+    private val touchFire = PadButton("FIRE", HidConstants.BTN_R2, labelScale = 0.42f)
+    private val touchAim = PadButton("AIM", HidConstants.BTN_L2, labelScale = 0.46f)
+    private val touchJump = PadButton("JUMP", HidConstants.BTN_CROSS, labelScale = 0.40f)
+    private val touchCrouch = PadButton("CROUCH", HidConstants.BTN_CIRCLE, labelScale = 0.32f)
+    private val touchUse = PadButton("USE", HidConstants.BTN_SQUARE, labelScale = 0.44f)
+    private val touchSwap = PadButton("SWAP", HidConstants.BTN_TRIANGLE, labelScale = 0.40f)
+    private val touchSprint = PadButton("SPRINT", HidConstants.BTN_L3, labelScale = 0.34f)
+    private val touchBuild = PadButton("BUILD", HidConstants.BTN_L1, labelScale = 0.38f)
+    private val touchEdit = PadButton("EDIT", HidConstants.BTN_R1, labelScale = 0.42f)
+    private val touchMenu = PadButton("MENU", HidConstants.BTN_OPTIONS, labelScale = 0.36f)
+    private val touchMark = PadButton("MARK", HidConstants.BTN_SHARE, labelScale = 0.36f)
     private val slot1 = HatButton("1", 0)
     private val slot2 = HatButton("2", 2)
     private val slot3 = HatButton("3", 4)
     private val slot4 = HatButton("4", 6)
 
-    /** Camera turn rate. Fixed for now; the layout editor already handles size and position. */
-    private var cameraSensitivity = TouchModeGeometry.CameraDrag.DEFAULT_SENSITIVITY
+    private val cameraSensitivity: Float
+        get() = TouchModeGeometry.CameraDrag.DEFAULT_SENSITIVITY * tuning.right.gain
 
     /** Movement past this is a drag rather than a tap, in pixels. */
     private val tapSlop: Float
@@ -1100,8 +767,6 @@ class ControllerView @JvmOverloads constructor(
     private var bgPanX = 0.5f
     private var bgPanY = 0.5f
     private val bgBitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    // Tint between picture and controls so buttons always stay readable.
-    private val scrimColor = Color.argb(110, 6, 7, 12)
 
     /** True while the user is dragging the background picture into place. */
     var isPanningBackground = false
@@ -1190,6 +855,7 @@ class ControllerView @JvmOverloads constructor(
     fun setSelectedControlScale(scale: Float) {
         val control = selected ?: return
         control.sizeScale = scale
+        positionSafely(control, control.cx, control.cy)
         invalidate()
     }
 
@@ -1197,6 +863,7 @@ class ControllerView @JvmOverloads constructor(
     fun resetSelectedControlSize() {
         val control = selected ?: return
         control.sizeScale = ControlScale.DEFAULT
+        positionSafely(control, control.cx, control.cy)
         announceSelection()
         invalidate()
     }
@@ -1211,7 +878,7 @@ class ControllerView @JvmOverloads constructor(
                     LayoutStore.Placement(key, (c.cx - offX) / w, (c.cy - offY) / h, c.sizeScale)
                 }
             )
-            layoutPrefs.edit().putString(layoutPrefKey(), serialized).apply()
+            layoutPrefs.edit { putString(layoutPrefKey(), serialized) }
         }
         isEditingLayout = false
         select(null)
@@ -1220,7 +887,7 @@ class ControllerView @JvmOverloads constructor(
 
     /** Forget the saved layout for this skin + orientation; back to default. */
     fun resetLayoutToDefault() {
-        layoutPrefs.edit().remove(layoutPrefKey()).apply()
+        layoutPrefs.edit { remove(layoutPrefKey()) }
         relayout()
         // relayout() rebuilt every control, so the one that was selected now holds the layout's
         // own size again; tell the editor so its slider agrees with what is on screen.
@@ -1253,10 +920,25 @@ class ControllerView @JvmOverloads constructor(
         val h = safeHeight()
         for (placement in LayoutStore.decode(saved)) {
             val control = controlKeys[placement.key] ?: continue
-            control.cx = offX + placement.fx * w
-            control.cy = offY + placement.fy * h
             control.sizeScale = placement.scale
+            positionSafely(control, offX + placement.fx * w, offY + placement.fy * h)
         }
+    }
+
+    private fun positionSafely(control: Control, x: Float, y: Float) {
+        val extent = control.radius * when {
+            control === btnHome -> 1.16f
+            control === dpad -> 1.054f
+            control is Stick || control === moveStick -> 1.02f
+            else -> 1f
+        }
+        val halfWidth = when {
+            control is PadButton && control.isCaption -> PadBounds.LABEL_HALF_WIDTH * extent
+            control is PadButton && control.isShoulder -> ControlGeometry.PILL_HALF_WIDTH * extent
+            else -> extent
+        }
+        control.cx = PadBounds.center(x, safeLeft, safeWidth(), halfWidth)
+        control.cy = PadBounds.center(y, safeTop, safeHeight(), extent)
     }
 
     // Safe-area offsets so controls avoid the camera cutout and gesture bars.
@@ -1273,6 +955,9 @@ class ControllerView @JvmOverloads constructor(
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            if (safeLeft == bars.left.toFloat() && safeRight == bars.right.toFloat() &&
+                safeTop == bars.top.toFloat() && safeBottom == bars.bottom.toFloat()
+            ) return@setOnApplyWindowInsetsListener insets
             safeLeft = bars.left.toFloat()
             safeTop = bars.top.toFloat()
             safeRight = bars.right.toFloat()
@@ -1286,6 +971,7 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun applySkin() {
+        btnHome.labelScale = 0.8f
         // Cleared for every skin and switched back on below for PlayStation only, so a skin
         // added later cannot inherit the bar by forgetting to say otherwise.
         btnL1.pill = false; btnL2.pill = false; btnR1.pill = false; btnR2.pill = false
@@ -1313,16 +999,16 @@ class ControllerView @JvmOverloads constructor(
             Skin.XBOX -> {
                 // Positions are what the host actually reads, and they match
                 // PlayStation one-for-one: bottom/right/left/top = A/B/X/Y.
-                faceBottom.label = "A"; faceBottom.labelColor = xbA; faceBottom.labelScale = 0.9f
-                faceRight.label = "B"; faceRight.labelColor = xbB; faceRight.labelScale = 0.9f
-                faceLeft.label = "X"; faceLeft.labelColor = xbX; faceLeft.labelScale = 0.9f
-                faceTop.label = "Y"; faceTop.labelColor = xbY; faceTop.labelScale = 0.9f
+                faceBottom.label = "A"; faceBottom.labelColor = xbA; faceBottom.labelScale = 1.15f
+                faceRight.label = "B"; faceRight.labelColor = xbB; faceRight.labelScale = 1.15f
+                faceLeft.label = "X"; faceLeft.labelColor = xbX; faceLeft.labelScale = 1.15f
+                faceTop.label = "Y"; faceTop.labelColor = xbY; faceTop.labelScale = 1.15f
                 btnL1.label = "LB"; btnR1.label = "RB"
                 btnL2.label = "LT"; btnR2.label = "RT"
                 btnL3.label = "LS"; btnR3.label = "RS"
-                btnShare.label = "VIEW"; btnShare.labelScale = 0.4f
-                btnOptions.label = "MENU"; btnOptions.labelScale = 0.4f
-                btnHome.label = "✕BOX"; btnHome.labelScale = 0.44f
+                btnShare.label = "VIEW"; btnShare.labelScale = 0.68f
+                btnOptions.label = "MENU"; btnOptions.labelScale = 0.65f
+                btnHome.label = "HOME"; btnHome.labelScale = 0.68f
                 activeControls = listOf(
                     dpad, leftStick, rightStick,
                     faceTop, faceRight, faceBottom, faceLeft,
@@ -1383,12 +1069,14 @@ class ControllerView @JvmOverloads constructor(
         var best: Control? = null
         var bestScore = Float.MAX_VALUE
         for (control in activeControls) {
-            if (control.pressed || control.claimsLeftovers) continue
+            if (control.pointerId != -1 || control.claimsLeftovers) continue
             val score = ControlGeometry.hitScore(x - control.cx, y - control.cy, control.radius)
-            if (ControlGeometry.isHit(score) && score < bestScore) {
-                bestScore = score
-                best = control
-            }
+            if (score >= bestScore) continue
+            if (!ControlGeometry.isHit(score) &&
+                !(control is PadButton && (control.isShoulder || control.isCaption) && control.contains(x, y))
+            ) continue
+            bestScore = score
+            best = control
         }
         if (best != null) return best
         // Nothing wanted it, so a surface that takes leftovers may have it — the camera area
@@ -1418,28 +1106,37 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun releaseAllPointers() {
-        for (control in activeControls) {
-            if (control.pressed) {
-                control.pointerId = -1
-                control.onUp()
-            }
-        }
+        beginBatch()
+        contacts.clear()
+        for (control in activeControls) control.pointerId = -1
+        editDownX.clear()
+        editDownY.clear()
+        editDragging.clear()
         touchState.reset()
         notifyChanged()
+        endBatch()
+        invalidate()
+    }
+
+    fun cancelTouches() {
+        if (contacts.count > 0) releaseAllPointers()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        cancelTouches()
         if (w == 0 || h == 0) return
         layoutControls(w.toFloat(), h.toFloat())
     }
 
     private fun layoutControls(fullW: Float, fullH: Float) {
         // Lay out inside the safe area (excludes cutout + gesture bars).
-        offX = safeLeft
-        offY = safeTop
-        val w = (fullW - safeLeft - safeRight).coerceAtLeast(1f)
+        val available = (fullW - safeLeft - safeRight).coerceAtLeast(1f)
         val h = (fullH - safeTop - safeBottom).coerceAtLeast(1f)
+        val extra = PadBounds.balance(available, h, safeLeft, safeRight)
+        offX = safeLeft + if (safeLeft < safeRight) extra else 0f
+        offY = safeTop
+        val w = available - extra
         val portrait = h >= w
         when (skin) {
             Skin.PS -> if (portrait) layoutPsPortrait(w, h) else layoutPsLandscape(w, h)
@@ -1449,6 +1146,8 @@ class ControllerView @JvmOverloads constructor(
             Skin.NES, Skin.GAMEBOY ->
                 if (portrait) layoutRetroPortrait(w, h) else layoutRetroLandscape(w, h)
         }
+        // Saved positions use the entire safe area, including the free edge opposite the cutout.
+        offX = safeLeft
         applySavedLayout()
     }
 
@@ -1463,22 +1162,8 @@ class ControllerView @JvmOverloads constructor(
 
     private fun dp(value: Float) = value * resources.displayMetrics.density
 
-    private fun sp(value: Float) =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
-
-    /**
-     * How far down the screen the status pill reaches.
-     *
-     * The pill is a separate view drawn on top of this one, so controls near the top sit behind
-     * it. Its height follows the user's font scale, which is why this is measured in sp rather
-     * than assumed: at a large font setting it is roughly twice as tall as at the default, and
-     * anything placed under the old fixed guess ended up half-hidden.
-     *
-     * Mirrors the status view in `activity_main.xml` — 6dp of margin, one 12sp line, and 4dp of
-     * padding above and below — plus a little clearance.
-     */
     private val statusPillBottom: Float
-        get() = dp(6f) + sp(12f) * 1.3f + dp(8f) + dp(6f)
+        get() = dp(6f + 34f)
 
     /** Radius for every shoulder and trigger, never under 48dp across. */
     private fun triggerRadius(unit: Float): Float =
@@ -1500,8 +1185,10 @@ class ControllerView @JvmOverloads constructor(
         leftSide: Boolean,
     ) {
         val density = resources.displayMetrics.density
-        val margin = ControlGeometry.triggerMargin(w, r, density)
-        val step = ControlGeometry.triggerStep(r, density)
+        val room = w > r * 16f
+        val halfWidth = ControlGeometry.PILL_HALF_WIDTH * r
+        val margin = max(ControlGeometry.triggerMargin(w, r, density), halfWidth + if (room) dp(14f) else 0f)
+        val step = max(ControlGeometry.triggerStep(r, density), 2f * halfWidth + if (room) dp(8f) else 0f)
         if (leftSide) {
             place(outer, margin, y, r)
             place(inner, margin + step, y, r)
@@ -1528,7 +1215,7 @@ class ControllerView @JvmOverloads constructor(
      * Where the trigger row sits in landscape. The pill is centred and the triggers are out at
      * the edges, so they do not meet; this only has to keep them fully on screen.
      */
-    private fun triggerRowLandscape(h: Float, r: Float): Float = max(h * 0.088f, r + dp(6f))
+    private fun triggerRowLandscape(h: Float, r: Float): Float = max(h * 0.126f, r * 1.18f + dp(4f))
 
     /**
      * The settings gear, top centre under the status pill.
@@ -1542,7 +1229,8 @@ class ControllerView @JvmOverloads constructor(
      * so the gear can be put under it.
      */
     private fun placeGearTopCentre(w: Float, h: Float, r: Float, clearOf: Float = 0f) {
-        val y = max(statusPillBottom + r + dp(6f), clearOf + r + dp(12f))
+        val y = if (w > h) max(statusPillBottom + r + dp(16f), h * 0.215f)
+            else max(statusPillBottom, clearOf) + r + dp(8f)
         place(gear, w * 0.5f, y, r)
     }
 
@@ -1596,11 +1284,11 @@ class ControllerView @JvmOverloads constructor(
         place(faceLeft, fx - off, fy, face)
         place(leftStick, w * 0.35f, h * 0.71f, unit * 0.150f)
         place(rightStick, w * 0.65f, h * 0.71f, unit * 0.150f)
-        place(btnL3, w * 0.445f, h * 0.94f, small * 0.78f)
-        place(btnR3, w * 0.555f, h * 0.94f, small * 0.78f)
-        place(btnShare, w * 0.38f, h * 0.22f, small)
+        place(btnL3, w * 0.445f, h * 0.89f, small * 0.84f)
+        place(btnR3, w * 0.555f, h * 0.89f, small * 0.84f)
+        place(btnShare, w * 0.38f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
         place(btnHome, w * 0.50f, h * 0.44f, small * 1.2f)
-        place(btnOptions, w * 0.62f, h * 0.22f, small)
+        place(btnOptions, w * 0.62f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
         placeGearTopCentre(w, h, small * 0.9f)
     }
 
@@ -1623,18 +1311,19 @@ class ControllerView @JvmOverloads constructor(
         // Right thumb: fire largest and nearest the resting position, aim just above it.
         place(touchFire, w * 0.88f, h * 0.70f, unit * 0.145f)
         place(touchAim, w * 0.735f, h * 0.52f, unit * 0.105f)
-        place(touchJump, w * 0.955f, h * 0.44f, unit * 0.095f)
+        place(touchJump, w * 0.936f, h * 0.44f, unit * 0.095f)
         place(touchCrouch, w * 0.80f, h * 0.90f, small)
         place(touchUse, w * 0.62f, h * 0.76f, unit * 0.088f)
         place(touchSwap, w * 0.62f, h * 0.52f, small)
 
-        place(touchBuild, w * 0.93f, h * 0.17f, small)
-        place(touchEdit, w * 0.81f, h * 0.17f, small)
-        place(touchMark, w * 0.69f, h * 0.17f, small)
-        place(touchMenu, w * 0.57f, h * 0.10f, small)
+        val actionRow = max(h * 0.18f, statusPillBottom + small + dp(6f))
+        place(touchBuild, w * 0.93f, actionRow, small)
+        place(touchEdit, w * 0.81f, actionRow, small)
+        place(touchMark, w * 0.69f, actionRow, small)
+        place(touchMenu, w * 0.57f, actionRow, small)
 
         // Quick slots along the bottom middle, out of the way of both thumbs.
-        val slotY = h * 0.955f
+        val slotY = h - slot - dp(8f)
         place(slot1, w * 0.40f, slotY, slot)
         place(slot2, w * 0.465f, slotY, slot)
         place(slot3, w * 0.53f, slotY, slot)
@@ -1655,23 +1344,23 @@ class ControllerView @JvmOverloads constructor(
 
         place(touchFire, w * 0.80f, h * 0.78f, unit * 0.135f)
         place(touchAim, w * 0.60f, h * 0.66f, unit * 0.10f)
-        place(touchJump, w * 0.92f, h * 0.60f, unit * 0.092f)
+        place(touchJump, w * 0.895f, h * 0.60f, unit * 0.092f)
         place(touchCrouch, w * 0.66f, h * 0.90f, small)
-        place(touchUse, w * 0.44f, h * 0.80f, unit * 0.085f)
-        place(touchSwap, w * 0.44f, h * 0.64f, small)
+        place(touchUse, w * 0.495f, h * 0.856f, unit * 0.085f)
+        place(touchSwap, w * 0.38f, h * 0.622f, small)
 
         place(touchBuild, w * 0.88f, h * 0.17f, small)
         place(touchEdit, w * 0.70f, h * 0.17f, small)
         place(touchMark, w * 0.52f, h * 0.17f, small)
-        place(touchMenu, w * 0.34f, h * 0.11f, small)
+        place(touchMenu, w * 0.34f, h * 0.17f, small)
 
-        val slotY = h * 0.955f
-        place(slot1, w * 0.16f, slotY, slot)
-        place(slot2, w * 0.28f, slotY, slot)
-        place(slot3, w * 0.40f, slotY, slot)
-        place(slot4, w * 0.52f, slotY, slot)
+        val slotY = h - slot - dp(8f)
+        place(slot1, w * 0.13f, slotY, slot)
+        place(slot2, w * 0.27f, slotY, slot)
+        place(slot3, w * 0.41f, slotY, slot)
+        place(slot4, w * 0.55f, slotY, slot)
 
-        place(gear, w * 0.08f, h * 0.11f, small * 0.9f)
+        place(gear, w * 0.11f, h * 0.17f, small * 0.9f)
     }
 
     // ----------------------------------------------------------- Xbox layouts
@@ -1680,54 +1369,56 @@ class ControllerView @JvmOverloads constructor(
 
     private fun layoutXboxPortrait(w: Float, h: Float) {
         val unit = min(w, h * 0.46f)
-        val small = unit * 0.072f
-        val face = unit * 0.078f
+        val small = unit * 0.073f
+        val face = unit * 0.087f
         val trigger = triggerRadius(unit)
-        val triggerY = triggerRowPortrait(h, trigger)
+        val triggerY = max(triggerRowPortrait(h, trigger), h * 0.105f)
         placeTriggerPair(btnL2, btnL1, w, triggerY, trigger, leftSide = true)
         placeTriggerPair(btnR2, btnR1, w, triggerY, trigger, leftSide = false)
-        place(leftStick, w * 0.26f, h * 0.29f, unit * 0.15f)
-        val fx = w * 0.74f
-        val fy = h * 0.29f
-        val off = unit * 0.138f
+        place(leftStick, w * 0.244f, h * 0.345f, unit * 0.20f)
+        val fx = w * 0.736f
+        val fy = h * 0.345f
+        val off = unit * 0.146f
         place(faceTop, fx, fy - off, face)
         place(faceRight, fx + off, fy, face)
         place(faceBottom, fx, fy + off, face)
         place(faceLeft, fx - off, fy, face)
-        place(dpad, w * 0.27f, h * 0.52f, unit * 0.165f)
-        place(rightStick, w * 0.73f, h * 0.52f, unit * 0.15f)
-        place(btnL3, w * 0.5f, h * 0.44f, small * 0.78f)
-        place(btnR3, w * 0.5f, h * 0.60f, small * 0.78f)
-        place(btnShare, w * 0.26f, h * 0.79f, small)
-        place(btnHome, w * 0.50f, h * 0.79f, small * 1.2f)
-        place(btnOptions, w * 0.74f, h * 0.79f, small)
-        placeGearTopCentre(w, h, small * 0.9f, clearOf = triggerY + trigger)
+        place(dpad, w * 0.238f, h * 0.595f, unit * 0.184f)
+        place(rightStick, w * 0.762f, h * 0.595f, unit * 0.19f)
+        place(btnL3, w * 0.5f, h * 0.53f, small * 0.84f)
+        place(btnR3, w * 0.5f, h * 0.66f, small * 0.84f)
+        place(btnShare, w * 0.265f, h * 0.832f, small)
+        place(btnHome, w * 0.50f, h * 0.832f, small * 1.43f)
+        place(btnOptions, w * 0.735f, h * 0.832f, small)
+        placeGearTopCentre(w, h, small * 0.85f, clearOf = triggerY + trigger * 0.78f)
     }
 
     private fun layoutXboxLandscape(w: Float, h: Float) {
         val unit = min(h, w * 0.46f)
         val small = unit * 0.072f
-        val face = unit * 0.090f
+        val face = unit * 0.095f
         val trigger = triggerRadius(unit)
         val triggerY = triggerRowLandscape(h, trigger)
         placeTriggerPair(btnL2, btnL1, w, triggerY, trigger, leftSide = true)
         placeTriggerPair(btnR2, btnR1, w, triggerY, trigger, leftSide = false)
-        place(leftStick, w * 0.155f, h * 0.47f, unit * 0.155f)
-        val fx = w * 0.845f
-        val fy = h * 0.53f
-        val off = unit * 0.165f
+        val mainRow = h * 0.507f
+        val lowerRow = h * 0.774f
+        place(leftStick, w * 0.141f, mainRow, unit * 0.20f)
+        val fx = w * 0.839f
+        val fy = mainRow
+        val off = unit * 0.166f
         place(faceTop, fx, fy - off, face)
         place(faceRight, fx + off, fy, face)
         place(faceBottom, fx, fy + off, face)
         place(faceLeft, fx - off, fy, face)
-        place(dpad, w * 0.33f, h * 0.78f, unit * 0.16f)
-        place(rightStick, w * 0.67f, h * 0.78f, unit * 0.150f)
-        place(btnL3, w * 0.445f, h * 0.94f, small * 0.78f)
-        place(btnR3, w * 0.555f, h * 0.94f, small * 0.78f)
-        place(btnShare, w * 0.38f, h * 0.22f, small)
-        place(btnHome, w * 0.50f, h * 0.44f, small * 1.2f)
-        place(btnOptions, w * 0.62f, h * 0.22f, small)
-        placeGearTopCentre(w, h, small * 0.9f)
+        place(dpad, w * 0.323f, lowerRow, unit * 0.174f)
+        place(rightStick, w * 0.677f, lowerRow, unit * 0.18f)
+        place(btnL3, w * 0.457f, lowerRow, small * 0.9f)
+        place(btnR3, w * 0.543f, lowerRow, small * 0.9f)
+        place(btnShare, w * 0.387f, mainRow, small)
+        place(btnHome, w * 0.50f, mainRow, small * 1.42f)
+        place(btnOptions, w * 0.613f, mainRow, small)
+        placeGearTopCentre(w, h, small * 0.91f)
     }
 
     // ---------------------------------------------------------- SNES layouts
@@ -1770,8 +1461,8 @@ class ControllerView @JvmOverloads constructor(
         place(faceRight, fx + off, fy, face)
         place(faceBottom, fx, fy + off, face)
         place(faceLeft, fx - off, fy, face)
-        place(btnShare, w * 0.38f, h * 0.24f, small)
-        place(btnOptions, w * 0.62f, h * 0.24f, small)
+        place(btnShare, w * 0.38f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
+        place(btnOptions, w * 0.62f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
         place(btnHome, w * 0.50f, h * 0.52f, small)
         placeGearTopCentre(w, h, small * 0.9f)
     }
@@ -1799,34 +1490,25 @@ class ControllerView @JvmOverloads constructor(
         place(dpad, w * 0.16f, h * 0.55f, unit * 0.22f)
         place(faceRight, w * 0.89f, h * 0.44f, face)
         place(faceBottom, w * 0.76f, h * 0.63f, face)
-        place(btnShare, w * 0.38f, h * 0.20f, small)
-        place(btnOptions, w * 0.62f, h * 0.20f, small)
+        place(btnShare, w * 0.38f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
+        place(btnOptions, w * 0.62f, max(h * 0.24f, statusPillBottom + small + dp(8f)), small)
         place(btnHome, w * 0.50f, h * 0.48f, small)
         placeGearTopCentre(w, h, small * 0.9f)
     }
 
     // --------------------------------------------------------------- drawing
 
-    private val bgPaint = Paint()
-    private var bgShaderSkin: Skin? = null
-    private var bgShaderHeight = 0
-
-    private fun ensureBackground() {
-        if (bgShaderSkin == skin && bgShaderHeight == height) return
-        val top = if (skin == Skin.GAMEBOY) gbBgTop else bgTop
-        val bottom = if (skin == Skin.GAMEBOY) gbBgBottom else bgBottom
-        bgPaint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(), top, bottom, Shader.TileMode.CLAMP
-        )
-        bgShaderSkin = skin
-        bgShaderHeight = height
-    }
-
     override fun onDraw(canvas: Canvas) {
-        ensureBackground()
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-        drawBackgroundImage(canvas)
+        frameTime = SystemClock.uptimeMillis()
+        if ((backdrop == Backdrop.PHOTO || isPanningBackground) && hasBackgroundImage) {
+            drawBackgroundImage(canvas)
+        } else {
+            canvas.drawColor(backdrop.color(palette))
+        }
+        val fade = tuning.opacity < 100 && !isEditingLayout
+        if (fade) canvas.saveLayerAlpha(null, tuning.opacity.coerceIn(30, 100) * 255 / 100)
         for (control in activeControls) control.draw(canvas)
+        if (fade) canvas.restore()
         if (isEditingLayout) {
             // Accent ring marks every control as grabbable.
             strokePaint.color = accentColor
@@ -1851,9 +1533,6 @@ class ControllerView @JvmOverloads constructor(
         }
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int =
-        (color and 0x00FFFFFF) or (alpha shl 24)
-
     /**
      * Center-crop the picture to fill the screen; [bgPanX]/[bgPanY] slide it
      * inside the overflow so the user can frame it however they like. The
@@ -1869,25 +1548,11 @@ class ControllerView @JvmOverloads constructor(
         val dh = bmp.height * scale
         val dx = -(dw - vw) * bgPanX
         val dy = -(dh - vh) * bgPanY
-        canvas.save()
-        canvas.translate(dx, dy)
-        canvas.scale(scale, scale)
-        canvas.drawBitmap(bmp, 0f, 0f, bgBitmapPaint)
-        canvas.restore()
-        canvas.drawColor(scrimColor)
-    }
-
-    private fun drawArrow(canvas: Canvas, x: Float, y: Float, size: Float, rotation: Float) {
-        arrowPath.reset()
-        arrowPath.moveTo(0f, -size)
-        arrowPath.lineTo(size, size * 0.7f)
-        arrowPath.lineTo(-size, size * 0.7f)
-        arrowPath.close()
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.rotate(rotation)
-        canvas.drawPath(arrowPath, arrowPaint)
-        canvas.restore()
+        canvas.withTranslation(dx, dy) {
+            scale(scale, scale)
+            drawBitmap(bmp, 0f, 0f, bgBitmapPaint)
+        }
+        if (photoDim > 0) canvas.drawColor(Color.argb(photoDim * 255 / 100, 0, 0, 0))
     }
 
     // ----------------------------------------------------------------- touch
@@ -1904,66 +1569,36 @@ class ControllerView @JvmOverloads constructor(
         }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    cancelTouches()
+                    // Process live stick movement without waiting for the next display frame.
+                    // The touch-shooter camera uses per-frame displacement, so keep it batched.
+                    if (linkState == LinkState.CONNECTED && skin != Skin.TOUCH) {
+                        requestUnbufferedDispatch(event)
+                    }
+                }
                 val index = event.actionIndex
-                val id = event.getPointerId(index)
-                // Android reuses pointer ids. If a control is somehow still
-                // holding this one, release it first — otherwise two controls
-                // share an id, the lift only clears one, and the other stays
-                // pressed forever.
-                activeControls.firstOrNull { it.pointerId == id }?.let {
-                    it.pointerId = -1
-                    it.onUp()
-                }
-                val x = event.getX(index)
-                val y = event.getY(index)
-                val control = pickControlAt(x, y)
-                if (control != null) {
-                    control.pointerId = id
-                    control.onDown(x, y)
-                    invalidate()
-                }
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                // One move event can carry new positions for several fingers at once. Each
-                // control used to announce its own change, so two thumbs on two sticks produced
-                // two reports per frame, the first already obsolete by the time it was sent.
-                //
-                // Batching is safe *here specifically*: a move event never contains a press or
-                // a release, so everything folded together genuinely happened at the same
-                // instant. Down and up are deliberately left unbatched — collapsing a press
-                // into its release is exactly how a tap would go missing.
-                var moved = false
-                beginBatch()
-                for (i in 0 until event.pointerCount) {
-                    val id = event.getPointerId(i)
-                    val control = activeControls.firstOrNull { it.pointerId == id } ?: continue
-                    control.onMove(event.getX(i), event.getY(i))
-                    moved = true
-                }
-                endBatch()
-                if (moved) invalidate()
-            }
-
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // ACTION_UP is the last finger leaving, so nothing may stay
-                // held; CANCEL means the gesture was taken away entirely.
-                if (event.actionMasked != MotionEvent.ACTION_POINTER_UP) {
-                    for (control in activeControls) {
-                        if (control.pressed) {
-                            control.pointerId = -1
-                            control.onUp()
-                        }
-                    }
-                } else {
-                    val id = event.getPointerId(event.actionIndex)
-                    activeControls.firstOrNull { it.pointerId == id }?.let {
-                        it.pointerId = -1
-                        it.onUp()
-                    }
-                }
+                contacts.down(
+                    event.getPointerId(index), event.getX(index), event.getY(index), ::pickControlAt
+                )
                 invalidate()
             }
+            MotionEvent.ACTION_MOVE -> {
+                if (contacts.count == 0) return true
+                // All axes in one sample belong in one report. Never coalesce a down with up.
+                beginBatch()
+                contacts.update(event::findPointerIndex) { target, index ->
+                    target.onMove(event.getX(index), event.getY(index))
+                }
+                endBatch()
+                invalidate()
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                contacts.up(event.getPointerId(event.actionIndex))
+                if (event.actionMasked == MotionEvent.ACTION_UP) cancelTouches()
+                invalidate()
+            }
+            MotionEvent.ACTION_CANCEL -> cancelTouches()
         }
         return true
     }
@@ -2029,7 +1664,6 @@ class ControllerView @JvmOverloads constructor(
                 // or every tap on empty space would land on it.
                 if (control != null && !control.claimsLeftovers) {
                     control.pointerId = id
-                    haptics.tick()
                     invalidate()
                 }
             }
@@ -2049,10 +1683,7 @@ class ControllerView @JvmOverloads constructor(
                         editDragging.add(id)
                     }
                     val control = activeControls.firstOrNull { it.pointerId == id } ?: continue
-                    control.cx = x
-                        .coerceIn(safeLeft + control.radius, width - safeRight - control.radius)
-                    control.cy = y
-                        .coerceIn(safeTop + control.radius, height - safeBottom - control.radius)
+                    positionSafely(control, x, y)
                 }
                 invalidate()
             }
@@ -2087,17 +1718,32 @@ class ControllerView @JvmOverloads constructor(
         if (!hasWindowFocus) releaseAllPointers()
     }
 
-    /**
-     * While a batch is open, controls record that something changed instead of announcing it,
-     * and one announcement goes out when the batch closes. Only [onTouchEvent]'s move branch
-     * opens one; see the comment there for why that is the only safe place.
-     */
+    /** Simultaneous movement and cancellation each produce one state update. */
     private var batching = false
     private var batchDirty = false
+    private var pendingCue: Cue? = null
+    private var pendingSound: Cue? = null
+
+    private fun pressFeedback(reachedStop: Boolean = false) {
+        onClickSound?.invoke(if (reachedStop) PadClick.STOP else PadClick.KEY)
+        if (reachedStop && haptics.stopsEnabled) haptics.play(Cue.STOP) else haptics.press()
+    }
+
+    // One sound and one tactile event per sample. Their settings are independent.
+    private fun queueCue(cue: Cue, audible: Boolean = true) {
+        pendingCue = cue.merge(pendingCue, haptics.stopsEnabled)
+        if (audible) pendingSound = cue.merge(pendingSound, stopsEnabled = true)
+    }
+
+    private fun queueTickSound() {
+        if (pendingSound == null) pendingSound = Cue.TICK
+    }
 
     private fun beginBatch() {
         batching = true
         batchDirty = false
+        pendingCue = null
+        pendingSound = null
     }
 
     private fun endBatch() {
@@ -2106,6 +1752,16 @@ class ControllerView @JvmOverloads constructor(
             batchDirty = false
             listener?.onTouchStateChanged()
         }
+        pendingSound?.let { cue ->
+            onClickSound?.invoke(when (cue) {
+                Cue.TICK -> PadClick.TICK
+                Cue.PRESS -> PadClick.KEY
+                Cue.STOP -> PadClick.STOP
+            })
+        }
+        pendingCue?.let { haptics.play(it) }
+        pendingCue = null
+        pendingSound = null
     }
 
     private fun notifyChanged() {

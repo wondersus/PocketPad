@@ -6,12 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The PlayStation skin's shoulder buttons are bars, not circles — and only those four, and only
- * on that skin.
- *
- * The drawing itself is a `Canvas` call and cannot be asserted in a JVM test, so what is checked
- * here is the part that can go quietly wrong: the hit area, the spacing guarantee the bar must
- * not break, and the fact that no other skin picks it up.
+ * Paired PlayStation shoulders have two round caps. Xbox shoulders have flatter inner seams.
+ * Check the hit target, the spacing and the per-skin flag so switching skins is reversible.
  */
 class ShoulderPillTest {
 
@@ -128,6 +124,18 @@ class ShoulderPillTest {
             "btnShare", "btnOptions", "btnHome").forEach { name ->
             assertFalse("$name must stay a circle", view.contains("$name.pill = true"))
         }
+    }
+
+    @Test
+    fun pairedShouldersAndLongSystemLabelsCanClaimTouchesOutsideTheirCircle() {
+        val picker = view.substringAfter("private fun pickControlAt(")
+            .substringBefore("fun overlappingControlCount")
+        assertTrue(picker.contains("ControlGeometry.isHit(score)"))
+        assertTrue(picker.contains("control.isShoulder"))
+        assertTrue(picker.contains("control.isCaption"))
+        assertTrue(picker.contains("control.contains(x, y)"))
+        assertTrue(view.contains("ControlGeometry.pillContains(x - cx, y - cy, radius)"))
+        assertTrue(view.contains("PadBounds.labelContains(x - cx, y - cy, radius)"))
     }
 
     @Test

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tone_iris">鸢尾紫</string>
+    <string name="tone_tide">深海蓝</string>
+    <string name="tone_fern">青苔绿</string>
+    <string name="tone_peach">落日橙</string>
+    <string name="tone_linen">奶油白</string>
+    <string name="tone_mist">薄荷青</string>
+    <string name="pattern_black">纯黑</string>
+    <string name="pattern_gray">石墨灰</string>
+    <string name="pattern_white">雪白</string>
+    <string name="pattern_solid">随主题</string>
+    <string name="appearance_tone">主题色</string>
+    <string name="appearance_pattern">纯色背景</string>
+    <string name="appearance_dim">图片遮罩</string>
+    <string name="use_existing_photo">使用已保存的图片</string>
+    <string name="appearance_preview">按住预览</string>
+</resources>

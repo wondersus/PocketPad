@@ -25,7 +25,7 @@ object TouchModeGeometry {
     object FloatingStick {
 
         /** An origin after the thumb has possibly dragged it. */
-        class Origin(val x: Float, val y: Float)
+        class Origin(var x: Float = 0f, var y: Float = 0f)
 
         /**
          * Where the stick's centre should now be, given a thumb at ([touchX], [touchY]).
@@ -39,15 +39,19 @@ object TouchModeGeometry {
             touchX: Float,
             touchY: Float,
             maxTravel: Float,
+            out: Origin = Origin(),
         ): Origin {
-            if (maxTravel <= 0f) return Origin(touchX, touchY)
             val dx = touchX - originX
             val dy = touchY - originY
-            val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-            if (distance <= maxTravel) return Origin(originX, originY)
-            // Keep the origin exactly maxTravel behind the thumb, along the same line.
-            val pull = (distance - maxTravel) / distance
-            return Origin(originX + dx * pull, originY + dy * pull)
+            val distance = hypot(dx, dy)
+            val pull = when {
+                maxTravel <= 0f -> 1f
+                distance <= maxTravel -> 0f
+                else -> (distance - maxTravel) / distance
+            }
+            out.x = originX + dx * pull
+            out.y = originY + dy * pull
+            return out
         }
     }
 

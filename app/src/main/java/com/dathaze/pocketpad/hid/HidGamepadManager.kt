@@ -2,59 +2,30 @@ package com.dathaze.pocketpad.hid
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppQosSettings
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
-import java.util.concurrent.ExecutorService
+import android.os.SystemClock
+import androidx.core.content.IntentCompat
 import java.util.concurrent.Executors
 
-/**
- * Registers the phone as a Bluetooth HID gamepad (peripheral role) and
- * pushes input reports to the connected host (your TV).
- *
- * Flow:
- *  1. [start] — obtains the HID_DEVICE profile proxy.
- *  2. registerApp — announces the phone as a gamepad via SDP.
- *  3. The TV pairs/connects (or we call [connectTo] for an already-paired TV).
- *  4. [send] — 7-byte input reports on every state change.
- *
- * All permission-guarded calls are wrapped: on Android 12+ the caller must
- * hold BLUETOOTH_CONNECT before calling [start].
- */
+/** The main thread owns connection state, callbacks, retry timers and all three queues. */
 @SuppressLint("MissingPermission")
 class HidGamepadManager(private val context: Context, private val listener: Listener) {
 
-    /** Typed connection lifecycle events; the UI maps these to localized text. */
     enum class HidStatus {
-        BLUETOOTH_OFF,
-        REGISTERING,
-        READY,
-        CONNECTING,
-        UNREGISTERED,
-        PERMISSION_MISSING,
-
-        /**
-         * Android refused to register PocketPad as a HID device at all, so there is nothing
-         * for a host to find. Distinct from [UNREGISTERED], which means a registration we
-         * once had was taken away.
-         */
-        REGISTRATION_FAILED,
-
-        /**
-         * The HID profile is registered, but the host turned the controller connection down.
-         * Almost always means the two are not paired yet, or the host does not accept
-         * Bluetooth controllers.
-         */
-        CONNECT_REFUSED,
-
-        /** The phone cannot talk to the Bluetooth stack — no profile proxy. */
-        PROFILE_UNAVAILABLE
+        BLUETOOTH_OFF, REGISTERING, READY, CONNECTING, UNREGISTERED,
+        PERMISSION_MISSING, REGISTRATION_FAILED, CONNECT_REFUSED, PROFILE_UNAVAILABLE
     }
 
     interface Listener {
@@ -64,493 +35,536 @@ class HidGamepadManager(private val context: Context, private val listener: List
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var executor: ExecutorService = Executors.newSingleThreadExecutor()
-    private var reRegisterAttempts = 0
-
-    /** A shut-down executor cannot accept callbacks, so replace it if needed. */
-    private fun liveExecutor(): ExecutorService {
-        if (executor.isShutdown) executor = Executors.newSingleThreadExecutor()
-        return executor
-    }
-
-    private var adapter: BluetoothAdapter? = null
+    private val prefs = context.getSharedPreferences("hid_connection", Context.MODE_PRIVATE)
+    private val reconnect = ReconnectPolicy(prefs.getString(LAST_DEVICE, null))
+    private val adapter: BluetoothAdapter?
+        get() = context.getSystemService(BluetoothManager::class.java)?.adapter
+    private var running = false
+    private var profile: BluetoothProfile.ServiceListener? = null
     private var hidDevice: BluetoothHidDevice? = null
-    private var connectedDevice: BluetoothDevice? = null
     private var registered = false
+    private var registering = false
+    private var registrationId = 0
+    private var registerAttempts = 0
+
     private var pendingConnect: BluetoothDevice? = null
-    private var started = false
-
-    /** Pending gamepad frames. See [ReportQueue] for why this is not just "the latest state". */
-    private val queue = ReportQueue()
-
-    /** Pending TV-menu keystrokes, kept in order and bounded for the same reasons. */
-    private val keyQueue = KeyReportQueue()
-
-    /**
-     * PC Keys' multi-key reports. Separate from [keyQueue] on purpose — see [KeyboardReportQueue].
-     * Only one of the two is ever fed, because only one keyboard mode is active at a time, and
-     * [releaseAllKeys] drains both to neutral whenever that changes.
-     */
-    private val keyboardQueue = KeyboardReportQueue()
-
-    /** Decides when the stack may be tried again. See [DrainPolicy] for why this is not a flag. */
-    private val drainPolicy = DrainPolicy()
-
-    /**
-     * One instance, so the pending callback can actually be cancelled.
-     *
-     * A fresh lambda each time could be posted but never removed, which is half of how the
-     * retries used to stack up.
-     */
-    private val drainRetry = Runnable {
-        drainPolicy.onRetryFired()
-        drain()
+    private var connecting: BluetoothDevice? = null
+    private var automaticAttempt = false
+    private var cancelled: BluetoothDevice? = null
+    private var discoverableUntil = 0L
+    private val pairingTimeout = Runnable {
+        discoverableUntil = 0L
+        reconnect.resetBudget()
+        scheduleReconnect()
     }
 
-    val isConnected: Boolean get() = connectedDevice != null
-    val currentDevice: BluetoothDevice? get() = connectedDevice
+    private fun endPairing() {
+        mainHandler.removeCallbacks(pairingTimeout)
+        discoverableUntil = 0L
+    }
+    private var delivery: Delivery? = null
+    val isConnected: Boolean get() = delivery != null
+    val canCancelConnection: Boolean
+        get() = connecting != null || pendingConnect != null ||
+            (registered && reconnect.target != null && !reconnect.exhausted)
+    val currentDevice: BluetoothDevice? get() = delivery?.device
 
-    /**
-     * What PocketPad advertises itself as. Set it before [start]; afterwards use [setHostType],
-     * which re-registers so the change actually reaches the air.
-     */
     var hostType: HostType = HostType.DEFAULT
         private set
 
-    /**
-     * Change the advertised device type and register again under it.
-     *
-     * The SDP record is handed to the stack once, at registration, so changing the byte alone
-     * would do nothing until the next launch. Re-registering publishes it immediately.
-     *
-     * Any live connection is dropped first: the host it is connected to already recorded what
-     * PocketPad said it was, and leaving a connection open across the change would mean a host
-     * believing one thing while the stack advertises another.
-     */
+    var autoReconnect: Boolean
+        get() = reconnect.enabled
+        set(value) {
+            if (value == reconnect.enabled) return
+            reconnect.enabled = value
+            mainHandler.removeCallbacks(retryHost)
+            if (value) {
+                reconnect.resetBudget()
+                scheduleReconnect()
+            } else if (automaticAttempt) {
+                cancelAttempt()
+                status(HidStatus.READY)
+            }
+        }
+
+    private fun status(value: HidStatus, device: BluetoothDevice? = null) {
+        listener.onHidStatus(value, device?.let { safeName(it) })
+    }
+
     fun setHostType(type: HostType) {
         if (type == hostType) return
         hostType = type
-        val proxy = hidDevice ?: return
-        try {
-            connectedDevice?.let { proxy.disconnect(it) }
-            if (registered) {
-                proxy.unregisterApp()
-                registered = false
-            }
-        } catch (_: SecurityException) {
-            return
-        }
-        reRegisterAttempts = 0
-        registerSdpApp(proxy)
+        if (!running) return
+        // A cached descriptor can produce wrong button assignments until the host re-pairs.
+        forgetHost()
+        pendingConnect = null
+        closeProfile()
+        start()
     }
 
+    /** Accept a newly bonded computer only during our own user-approved pairing window. */
+    fun discoverableFor(seconds: Int) {
+        val windowMs = seconds.coerceIn(0, 3600) * 1000L
+        endPairing()
+        discoverableUntil = SystemClock.elapsedRealtime() + windowMs
+        mainHandler.postDelayed(pairingTimeout, windowMs)
+        mainHandler.removeCallbacks(retryHost)
+        if (automaticAttempt) {
+            cancelAttempt()
+            status(HidStatus.READY)
+        }
+    }
+
+    private val radio = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!running) return
+            when (intent.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                        BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                            endPairing()
+                            closeProfile()
+                            status(HidStatus.BLUETOOTH_OFF)
+                        }
+                        BluetoothAdapter.STATE_ON -> {
+                            reconnect.resetBudget()
+                            start()
+                        }
+                    }
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> onBondChanged(intent)
+            }
+        }
+    }
+
+    private fun onBondChanged(intent: Intent) {
+        val device = IntentCompat.getParcelableExtra(
+            intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java
+        ) ?: return
+        when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+            BluetoothDevice.BOND_NONE -> {
+                if (device.address == reconnect.lastSuccess) forgetHost()
+                if (pendingConnect == device) pendingConnect = null
+                if (currentDevice == device || connecting == device) disconnect()
+            }
+            BluetoothDevice.BOND_BONDED -> {
+                if (SystemClock.elapsedRealtime() >= discoverableUntil ||
+                    isConnected || connecting != null || pendingConnect != null
+                ) return
+                try {
+                    if (device.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.COMPUTER &&
+                        device.bondState == BluetoothDevice.BOND_BONDED
+                    ) connectTo(device)
+                } catch (_: SecurityException) {
+                    permissionLost()
+                }
+            }
+        }
+    }
+
+    @Suppress("UnspecifiedRegisterReceiverFlag")
     fun start() {
-        // A registration can be dropped while the app is still running — the
-        // profile is exclusive, so anything else claiming the HID Device role
-        // knocks us out. Recover instead of sitting there unregistered.
-        val live = hidDevice
-        if (started && live != null && !registered) {
-            reRegisterAttempts = 0
-            registerSdpApp(live)
-            return
-        }
-        if (started) return
-        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        adapter = manager.adapter
-        val bt = adapter
-        if (bt == null || !bt.isEnabled) {
-            post { listener.onHidStatus(HidStatus.BLUETOOTH_OFF, null) }
-            return
-        }
-        started = true
-        // Returns false when the stack will not hand over the HID_DEVICE proxy, in which case
-        // onServiceConnected never fires. Latching `started` on that would leave the app
-        // stuck on "registering" with nothing on the way and no retry.
-        if (!bt.getProfileProxy(context, serviceListener, BluetoothProfile.HID_DEVICE)) {
-            started = false
-            post { listener.onHidStatus(HidStatus.PROFILE_UNAVAILABLE, null) }
+        try {
+            if (!running) {
+                // Protected Bluetooth broadcasts are sent by the system Bluetooth process.
+                context.registerReceiver(radio, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
+                    addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                })
+                running = true
+            }
+            if (registered) {
+                // A sleeping computer may wake after the bounded retry window. Coming back
+                // to the app is another opportunity, without polling an idle radio.
+                if (canReconnect() && reconnect.exhausted) {
+                    reconnect.resetBudget()
+                    scheduleReconnect()
+                }
+                return
+            }
+            if (registering || (profile != null && hidDevice == null)) return
+            registerAttempts = 0
+            mainHandler.removeCallbacks(retryProfile)
+            acquireProfile()
+        } catch (_: SecurityException) {
+            permissionLost()
         }
     }
 
     fun stop() {
-        val proxy = hidDevice
-        if (proxy != null) {
-            try {
-                connectedDevice?.let { proxy.disconnect(it) }
-                if (registered) proxy.unregisterApp()
-            } catch (_: SecurityException) {
-            }
-            adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
-        }
-        hidDevice = null
-        connectedDevice = null
-        registered = false
-        started = false
-        resetDelivery()
-        // The callback executor owns a live thread; let it go with the app.
-        executor.shutdown()
+        if (running) context.unregisterReceiver(radio)
+        running = false
+        pendingConnect = null
+        discoverableUntil = 0L
+        closeProfile()
     }
 
-    /**
-     * Bonded (paired) devices, for the "connect to paired device" picker.
-     *
-     * Resolves the adapter on demand. It used to read only the field that [start] fills in,
-     * so if the Bluetooth permission was granted after launch the picker reported "no paired
-     * devices yet" with a phone full of them — which looks exactly like a pairing problem.
-     */
-    fun bondedDevices(): List<BluetoothDevice> =
+    fun bondedDevices(): List<BluetoothDevice> = try {
+        adapter?.bondedDevices?.toList().orEmpty()
+    } catch (_: SecurityException) {
+        permissionLost()
+        emptyList()
+    }
+
+    fun deviceFor(address: String): BluetoothDevice? = adapter?.getRemoteDevice(address)
+
+    private fun acquireProfile() {
+        if (!running) return
         try {
-            val bt = adapter ?: systemAdapter()?.also { adapter = it }
-            bt?.bondedDevices?.toList() ?: emptyList()
-        } catch (_: SecurityException) {
-            emptyList()
-        }
-
-    private fun systemAdapter(): BluetoothAdapter? = runCatching {
-        (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-    }.getOrNull()
-
-    /**
-     * Ask [device] to accept this phone as its controller.
-     *
-     * The phone has to be the one to open the HID channel. A host that paired with a phone
-     * filed it away as a phone — it has no reason to go looking for a controller service on
-     * it — so nothing happens until PocketPad connects outwards. That makes this the one call
-     * standing between "paired" and "working", which is why its result is no longer thrown
-     * away: `connect()` returning false is how the stack says the host refused, and the app
-     * used to answer that by showing "connecting…" until the user gave up.
-     */
-    /**
-     * The device with this address, or null when the adapter is unavailable.
-     *
-     * A scan reports addresses; opening a connection needs the `BluetoothDevice` the adapter
-     * vends for one. Throws [IllegalArgumentException] for an address that is not well formed,
-     * which the caller treats as "not pairable" rather than crashing.
-     */
-    fun deviceFor(address: String): BluetoothDevice? =
-        (adapter ?: systemAdapter()?.also { adapter = it })?.getRemoteDevice(address)
-
-    fun connectTo(device: BluetoothDevice) {
-        val proxy = hidDevice
-        if (proxy == null) {
-            // No proxy yet: remember the request and get one.
-            pendingConnect = device
-            start()
-            return
-        }
-        if (!registered) {
-            // Registered once, not any more — the profile is exclusive, so something else
-            // claimed the HID Device role. Re-register and connect when that lands, rather
-            // than queueing the request against a registration nothing will restore.
-            pendingConnect = device
-            reRegisterAttempts = 0
-            registerSdpApp(proxy)
-            return
-        }
-        post { listener.onHidStatus(HidStatus.CONNECTING, safeName(device)) }
-        try {
-            if (!proxy.connect(device)) {
-                post { listener.onHidStatus(HidStatus.CONNECT_REFUSED, safeName(device)) }
+            val bt = adapter
+            if (bt == null || !bt.isEnabled) {
+                status(HidStatus.BLUETOOTH_OFF)
+                return
+            }
+            val proxy = hidDevice
+            if (proxy != null) {
+                registerSdpApp(proxy)
+                return
+            }
+            if (profile != null) return
+            status(HidStatus.REGISTERING)
+            val request = ProfileListener(bt)
+            profile = request
+            if (bt.getProfileProxy(context, request, BluetoothProfile.HID_DEVICE)) {
+                mainHandler.postDelayed(profileTimeout, PROFILE_TIMEOUT_MS)
+            } else {
+                profile = null
+                registrationFailed(HidStatus.PROFILE_UNAVAILABLE)
             }
         } catch (_: SecurityException) {
-            post { listener.onHidStatus(HidStatus.PERMISSION_MISSING, null) }
+            permissionLost()
         }
     }
 
-    fun disconnect() {
-        val proxy = hidDevice ?: return
-        try {
-            connectedDevice?.let { proxy.disconnect(it) }
-        } catch (_: SecurityException) {
-        }
-    }
-
-    /**
-     * Queue the current gamepad state for the connected host.
-     *
-     * The work of deciding what actually goes on the wire belongs to [ReportQueue]: button and
-     * hat transitions are kept and delivered in order, while stick and trigger samples fold into
-     * whatever is already pending. This method only hands the state over and pokes the drain.
-     *
-     * It no longer compares against the last *accepted* report, which is what used to let a
-     * refused press swallow its own release.
-     */
-    fun send(state: GamepadState) {
-        if (connectedDevice == null) return
-        queue.offer(state.toReport())
-        // Always queued; only drained when no retry is outstanding. Draining here during a
-        // backoff is what used to spend the queue's retry budget at touch-sample rate.
-        if (drainPolicy.mayDrainNow()) drain()
-    }
-
-    /**
-     * Send a keyboard key (or [HidConstants.KEY_NONE] to release) so the pad can drive TV menus.
-     *
-     * Keys go through their own small queue for the same reason the gamepad reports do: a
-     * refused key-down followed by the key-up would otherwise cancel out and leave the host
-     * holding a key nobody is pressing. Repeats collapse against what is queued.
-     */
-    fun sendKey(key: Byte) {
-        if (connectedDevice == null) return
-        keyQueue.offer(key)
-        if (drainPolicy.mayDrainNow()) drain()
-    }
-
-    /**
-     * Send a full 8-byte keyboard report — PC Keys' equivalent of [sendKey], able to express
-     * several keys held at once. Build it with [PcKeyMap.reportFor] or [KeyboardReport.build].
-     *
-     * Same report id, same descriptor, same collection as [sendKey]. The only difference is that
-     * slots 2..6 can be occupied.
-     */
-    fun sendKeyReport(report: ByteArray) {
-        if (connectedDevice == null) return
-        keyboardQueue.offer(report)
-        if (drainPolicy.mayDrainNow()) drain()
-    }
-
-    /**
-     * Queue "nothing is held" on both keyboard paths.
-     *
-     * Called whenever the keyboard mode changes and when a link comes up. Switching away from a
-     * mode while a key is down would otherwise leave the host holding it with nothing left that
-     * would ever send the release — the mode that owned that key is no longer the one being fed.
-     *
-     * Both queues are used because the mode being left may be either one, and offering a neutral
-     * report to a queue that is already neutral is suppressed as a duplicate, so this is cheap.
-     */
-    fun releaseAllKeys() {
-        if (connectedDevice == null) return
-        keyQueue.offer(HidConstants.KEY_NONE)
-        keyboardQueue.offer(HidConstants.neutralKeyboardReport())
-        if (drainPolicy.mayDrainNow()) drain()
-    }
-
-    /**
-     * Hand pending frames to the stack, oldest first, until it stops taking them.
-     *
-     * A refused frame is offered again on a short delay rather than dropped, and the queue caps
-     * how long that goes on for. Everything happens on the main thread, so there is never more
-     * than one drain in flight and [ReportQueue] needs no locking.
-     */
-    private fun drain() {
-        val proxy = hidDevice
-        val device = connectedDevice
-        if (proxy == null || device == null) {
-            // Nothing to send to. Holding frames for a host that is gone would mean replaying
-            // them at whatever connects next.
-            resetDelivery()
-            return
-        }
-
-        // Gamepad frames first: they are the ones with a latency budget.
-        while (true) {
-            val frame = queue.peek() ?: break
-            val accepted = try {
-                proxy.sendReport(device, HidConstants.REPORT_ID, frame)
-            } catch (_: SecurityException) {
-                post { listener.onHidStatus(HidStatus.PERMISSION_MISSING, null) }
-                queue.reset()
-                return
-            }
-            if (accepted) {
-                queue.onSent()
-                continue
-            }
-            // Backpressure. Come back shortly rather than spinning on a full buffer.
-            if (queue.onFailed() == ReportQueue.Outcome.RETRY) {
-                scheduleDrain()
-                return
-            }
-        }
-
-        while (true) {
-            val key = keyQueue.peek() ?: break
-            val accepted = try {
-                proxy.sendReport(
-                    device, HidConstants.REPORT_ID_KEYBOARD, HidConstants.keyboardReport(key)
-                )
-            } catch (_: SecurityException) {
-                keyQueue.reset()
-                return
-            }
-            if (accepted) {
-                keyQueue.onSent()
-                continue
-            }
-            // Bounded, like the gamepad path: a key the stack will never take must not keep
-            // a timer running for the rest of the session.
-            if (keyQueue.onFailed() == KeyReportQueue.Outcome.RETRY) {
-                scheduleDrain()
-                return
-            }
-        }
-
-        // PC Keys' multi-key reports. Same report id and collection as the loop above; only one
-        // of the two queues is ever non-empty, because only one keyboard mode feeds at a time.
-        while (true) {
-            val report = keyboardQueue.peek() ?: break
-            val accepted = try {
-                proxy.sendReport(device, HidConstants.REPORT_ID_KEYBOARD, report)
-            } catch (_: SecurityException) {
-                keyboardQueue.reset()
-                return
-            }
-            if (accepted) {
-                keyboardQueue.onSent()
-                continue
-            }
-            if (keyboardQueue.onFailed() == KeyboardReportQueue.Outcome.RETRY) {
-                scheduleDrain()
-                return
-            }
-        }
-    }
-
-    private fun scheduleDrain() {
-        if (!drainPolicy.onRetryNeeded()) return
-        mainHandler.postDelayed(drainRetry, RETRY_DELAY_MS)
-    }
-
-    /** Forget everything pending. Used when the link drops and when the manager shuts down. */
-    private fun resetDelivery() {
-        queue.reset()
-        keyQueue.reset()
-        keyboardQueue.reset()
-        // Cancel the outstanding callback rather than just clearing the flag — leaving it
-        // posted is the other half of how retries used to stack up.
-        mainHandler.removeCallbacks(drainRetry)
-        drainPolicy.reset()
-    }
-
-    private val serviceListener = object : BluetoothProfile.ServiceListener {
+    private inner class ProfileListener(private val bt: BluetoothAdapter) : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile != BluetoothProfile.HID_DEVICE) return
+            if (this@HidGamepadManager.profile !== this) {
+                try { bt.closeProfileProxy(profile, proxy) } catch (_: SecurityException) {}
+                return
+            }
+            mainHandler.removeCallbacks(profileTimeout)
             hidDevice = proxy as BluetoothHidDevice
             registerSdpApp(proxy)
         }
 
         override fun onServiceDisconnected(profile: Int) {
-            if (profile != BluetoothProfile.HID_DEVICE) return
-            hidDevice = null
-            registered = false
-            connectedDevice = null
-            // Not started any more: the proxy is gone. Leaving this true made start() take
-            // its "already running" path and return without asking for a new proxy, so the
-            // controller stayed dead for the rest of the session.
-            started = false
-            post { listener.onHidDisconnected() }
+            if (profile != BluetoothProfile.HID_DEVICE || this@HidGamepadManager.profile !== this) return
+            closeProfile()
+            registrationFailed(HidStatus.PROFILE_UNAVAILABLE)
         }
     }
 
+    private fun closeProfile() {
+        endPairing()
+        mainHandler.removeCallbacks(retryProfile)
+        mainHandler.removeCallbacks(profileTimeout)
+        mainHandler.removeCallbacks(retryHost)
+        mainHandler.removeCallbacks(connectTimeout)
+        registrationId++
+        cancelled = null
+        profile = null
+        val proxy = hidDevice
+        hidDevice = null
+        val unregister = registered || registering
+        registered = false
+        registering = false
+        val active = currentDevice ?: connecting
+        clearConnection()
+        if (proxy != null) {
+            try {
+                active?.let { proxy.disconnect(it) }
+                if (unregister) proxy.unregisterApp()
+            } catch (_: SecurityException) {
+                // Revoking Bluetooth access also tears down the platform's connection.
+            }
+            try {
+                adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
+            } catch (_: SecurityException) {}
+        }
+    }
+
+    private fun permissionLost() {
+        pendingConnect = null
+        closeProfile()
+        status(HidStatus.PERMISSION_MISSING)
+    }
+
+    private val profileTimeout = Runnable {
+        closeProfile()
+        registrationFailed(HidStatus.REGISTRATION_FAILED)
+    }
+
+    private val retryProfile = Runnable { acquireProfile() }
+
+    private fun registrationFailed(reason: HidStatus) {
+        status(reason)
+        mainHandler.removeCallbacks(retryProfile)
+        if (!running || registerAttempts >= MAX_REREGISTER_ATTEMPTS) return
+        mainHandler.postDelayed(retryProfile, 1000L shl registerAttempts++)
+    }
+
     private fun registerSdpApp(proxy: BluetoothHidDevice) {
-        post { listener.onHidStatus(HidStatus.REGISTERING, null) }
+        if (registered || registering) return
+        status(HidStatus.REGISTERING)
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "PocketPad Controller",
             "Wireless Controller",
             "PocketPad",
             hostType.subclass,
-            HidConstants.REPORT_DESCRIPTOR
+            hostType.descriptor
         )
+        registering = true
+        val callback = HidCallback(++registrationId)
         try {
-            // registerApp returns false when the stack will not take the registration — most
-            // often because something else already holds the exclusive HID Device role. The
-            // callback then never fires, so without checking this the app sat on "registering"
-            // for good and the user had no way to tell that from a pairing problem.
-            if (!proxy.registerApp(sdp, null, outgoingQos(), liveExecutor(), hidCallback)) {
-                post { listener.onHidStatus(HidStatus.REGISTRATION_FAILED, null) }
-            }
+            // Android 13 can return false even on success. The callback is authoritative.
+            proxy.registerApp(sdp, null, outgoingQos(), context.mainExecutor, callback)
+            mainHandler.postDelayed(profileTimeout, PROFILE_TIMEOUT_MS)
+            return
         } catch (_: SecurityException) {
-            post { listener.onHidStatus(HidStatus.PERMISSION_MISSING, null) }
+            permissionLost()
+            return
         } catch (_: IllegalArgumentException) {
-            // Already registered under this SDP record; nothing to do.
+            // Some stacks reject a new registration until the previous one has been released.
         }
+        registering = false
+        registrationId++
+        registrationFailed(HidStatus.REGISTRATION_FAILED)
     }
 
-    /**
-     * The outgoing L2CAP quality-of-service request, or null to take the stack default.
-     *
-     * This used to always ask for a custom flow spec (best-effort, ~11 ms latency budget).
-     * It is the only non-default thing PocketPad asks of the Bluetooth stack, and a flow spec
-     * is negotiated during L2CAP channel configuration — a host that will not accept the one
-     * being asked for can refuse the channel rather than fall back to something it likes.
-     * Embedded TV stacks are forgiving about this; desktop stacks are documented as stricter,
-     * and every Android HID-device implementation known to work with a PC passes null here.
-     *
-     * So the default is now the stack default: ask for nothing unusual. The custom spec was
-     * never measured to help — the latency the user actually noticed came from sending reports
-     * before triggering haptics and from halving the number of reports, both unaffected here.
-     *
-     * [REQUEST_CUSTOM_QOS] flips it back in one line if a host turns out to need it.
-     */
     private fun outgoingQos(): BluetoothHidDeviceAppQosSettings? =
         if (!REQUEST_CUSTOM_QOS) null else BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
             800, 9, 0, 11250, BluetoothHidDeviceAppQosSettings.MAX
         )
 
-    /** Re-register a dropped gamepad, backing off so it cannot spin. */
-    private fun scheduleReRegister() {
-        if (reRegisterAttempts >= MAX_REREGISTER_ATTEMPTS) return
-        reRegisterAttempts++
-        mainHandler.postDelayed({
-            val proxy = hidDevice
-            if (proxy != null && !registered) registerSdpApp(proxy)
-        }, 1000L * reRegisterAttempts)
+    private fun forgetHost() {
+        mainHandler.removeCallbacks(retryHost)
+        reconnect.forget()
+        prefs.edit().remove(LAST_DEVICE).apply()
     }
 
-    private val hidCallback = object : BluetoothHidDevice.Callback() {
+    private val retryHost = Runnable {
+        if (!canReconnect()) return@Runnable
+        val target = reconnect.target ?: return@Runnable
+        val device = bondedDevices().firstOrNull { it.address == target } ?: return@Runnable
+        requestConnection(device, automatic = true)
+    }
+
+    private fun canReconnect(): Boolean =
+        running && registered && !isConnected && connecting == null &&
+            pendingConnect == null && SystemClock.elapsedRealtime() >= discoverableUntil
+
+    private fun scheduleReconnect() {
+        if (!canReconnect()) return
+        val delay = reconnect.nextDelayMs() ?: return
+        mainHandler.removeCallbacks(retryHost)
+        mainHandler.postDelayed(retryHost, delay)
+    }
+
+    fun connectTo(device: BluetoothDevice) {
+        if (device == currentDevice || device == connecting) return
+        endPairing()
+        mainHandler.removeCallbacks(retryHost)
+        reconnect.select(device.address)
+        cancelAttempt()
+        if (isConnected) {
+            pendingConnect = device
+            val old = currentDevice
+            cancelAttemptAndDisconnect(old)
+            return
+        }
+        if (!registered) {
+            pendingConnect = device
+            start()
+        } else requestConnection(device, automatic = false)
+    }
+
+    private fun requestConnection(device: BluetoothDevice, automatic: Boolean) {
+        val proxy = hidDevice ?: return
+        connecting = device
+        automaticAttempt = automatic
+        if (device == cancelled) cancelled = null
+        status(HidStatus.CONNECTING, device)
+        try {
+            if (proxy.connect(device)) {
+                mainHandler.postDelayed(connectTimeout, CONNECTION_TIMEOUT_MS)
+            } else {
+                connectionFailed(device)
+            }
+        } catch (_: SecurityException) {
+            permissionLost()
+        }
+    }
+
+    private val connectTimeout = Runnable {
+        val device = connecting ?: return@Runnable
+        try {
+            val proxy = hidDevice ?: return@Runnable
+            if (proxy.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) {
+                connected(proxy, device)
+            } else {
+                cancelAttempt()
+                connectionFailed(device)
+            }
+        } catch (_: SecurityException) {
+            permissionLost()
+        }
+    }
+
+    private fun connectionFailed(device: BluetoothDevice) {
+        clearConnection()
+        status(HidStatus.CONNECT_REFUSED, device)
+        scheduleReconnect()
+    }
+
+    private fun cancelAttempt() {
+        val device = connecting ?: return
+        mainHandler.removeCallbacks(connectTimeout)
+        connecting = null
+        automaticAttempt = false
+        cancelled = device
+        try { hidDevice?.disconnect(device) } catch (_: SecurityException) { permissionLost() }
+    }
+
+    fun disconnect() {
+        endPairing()
+        pendingConnect = null
+        forgetHost()
+        val active = currentDevice ?: connecting
+        cancelAttemptAndDisconnect(active)
+    }
+
+    private fun cancelAttemptAndDisconnect(device: BluetoothDevice?) {
+        if (device == null) {
+            listener.onHidDisconnected()
+            return
+        }
+        cancelled = device
+        clearConnection()
+        try {
+            hidDevice?.disconnect(device)
+            if (pendingConnect != null) {
+                // Allow Android to finish dropping the old host before starting a new link.
+                mainHandler.postDelayed(switchHost, 1000L)
+            }
+        } catch (_: SecurityException) {
+            permissionLost()
+        }
+    }
+
+    private val switchHost = Runnable {
+        if (registered) connectPending()
+    }
+
+    private fun connectPending() {
+        mainHandler.removeCallbacks(switchHost)
+        val next = pendingConnect
+        pendingConnect = null
+        if (next != null) requestConnection(next, automatic = false)
+    }
+
+    private fun connected(proxy: BluetoothHidDevice, device: BluetoothDevice) {
+        if (device == currentDevice) return
+        if (device == cancelled || (connecting != null && connecting != device) || isConnected) {
+            try { proxy.disconnect(device) } catch (_: SecurityException) { permissionLost() }
+            return
+        }
+        mainHandler.removeCallbacks(retryHost)
+        mainHandler.removeCallbacks(connectTimeout)
+        connecting = null
+        automaticAttempt = false
+        endPairing()
+        reconnect.connected(device.address)
+        prefs.edit().putString(LAST_DEVICE, device.address).apply()
+        delivery = Delivery(proxy, device)
+        send(GamepadState())
+        listener.onHidConnected(device)
+    }
+
+    private fun clearConnection() {
+        mainHandler.removeCallbacks(switchHost)
+        mainHandler.removeCallbacks(connectTimeout)
+        val notify = isConnected || connecting != null
+        connecting = null
+        automaticAttempt = false
+        delivery?.close()
+        delivery = null
+        if (notify && running) listener.onHidDisconnected()
+    }
+
+    /** Each registration keeps its own callback, so late events never affect a new session. */
+    private inner class HidCallback(private val token: Int) : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
+            if (token != registrationId) return
+            mainHandler.removeCallbacks(profileTimeout)
+            registering = false
             registered = isRegistered
             if (isRegistered) {
-                reRegisterAttempts = 0
-                post { listener.onHidStatus(HidStatus.READY, null) }
-                val pending = pendingConnect
-                pendingConnect = null
-                if (pending != null) {
-                    connectTo(pending)
-                } else if (pluggedDevice != null) {
-                    connectTo(pluggedDevice)
+                registerAttempts = 0
+                mainHandler.removeCallbacks(retryProfile)
+                val proxy = hidDevice ?: return
+                if (pluggedDevice != null) {
+                    // Virtual plug alone is not proof that the interrupt channel is open.
+                    try {
+                        if (proxy.getConnectionState(pluggedDevice) == BluetoothProfile.STATE_CONNECTED) {
+                            if (pluggedDevice == pendingConnect ||
+                                (pendingConnect == null && pluggedDevice.address == reconnect.target)
+                            ) {
+                                pendingConnect = null
+                                connected(proxy, pluggedDevice)
+                                return
+                            }
+                            proxy.disconnect(pluggedDevice)
+                        }
+                    } catch (_: SecurityException) {
+                        permissionLost()
+                        return
+                    }
                 }
+                status(HidStatus.READY)
+                if (pendingConnect != null) connectPending() else scheduleReconnect()
             } else {
-                post { listener.onHidStatus(HidStatus.UNREGISTERED, null) }
-                scheduleReRegister()
+                registrationId++
+                mainHandler.removeCallbacks(retryHost)
+                clearConnection()
+                registrationFailed(HidStatus.UNREGISTERED)
             }
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
+            if (token != registrationId || !registered) return
+            val proxy = hidDevice ?: return
             when (state) {
-                BluetoothProfile.STATE_CONNECTED -> {
-                    connectedDevice = device
-                    post { listener.onHidConnected(device) }
+                BluetoothProfile.STATE_CONNECTED -> connected(proxy, device)
+                BluetoothProfile.STATE_CONNECTING -> {
+                    if (device == cancelled || isConnected || connecting != null) return
+                    mainHandler.removeCallbacks(retryHost)
+                    connecting = device
+                    mainHandler.postDelayed(connectTimeout, CONNECTION_TIMEOUT_MS)
+                    status(HidStatus.CONNECTING, device)
                 }
-                BluetoothProfile.STATE_CONNECTING ->
-                    post { listener.onHidStatus(HidStatus.CONNECTING, safeName(device)) }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    if (connectedDevice == device) connectedDevice = null
-                    // Whatever was still queued belonged to a link that no longer exists.
-                    // Keeping it would replay a press from the last session at whatever
-                    // connects next, including a different host entirely.
-                    post { resetDelivery() }
-                    post { listener.onHidDisconnected() }
+                    if (device == cancelled) {
+                        cancelled = null
+                        if (pendingConnect != null) connectPending()
+                    } else if (device == currentDevice) {
+                        clearConnection()
+                        scheduleReconnect()
+                    } else if (device == connecting) connectionFailed(device)
                 }
             }
         }
 
-        /**
-         * The host polled us. Answer with the collection it actually asked
-         * for — replying with gamepad bytes to a keyboard request makes the
-         * host parse the hat byte as a keycode and register a phantom key.
-         */
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
+            if (token != registrationId) return
             val proxy = hidDevice ?: return
+            val link = delivery?.takeIf { it.device == device }
             try {
-                val outcome = HidReportRequests.getReport(
-                    type, id, bufferSize, BluetoothHidDevice.REPORT_TYPE_INPUT
-                )
-                when (outcome) {
-                    is HidRequestOutcome.Reply ->
-                        proxy.replyReport(device, type, id, outcome.payload)
+                when (val outcome = HidReportRequests.getReport(
+                    type, id, bufferSize, BluetoothHidDevice.REPORT_TYPE_INPUT,
+                    hostType.supportsKeyboard, link?.gamepad, link?.keyboard
+                )) {
+                    is HidRequestOutcome.Reply -> proxy.replyReport(device, type, id, outcome.payload)
                     HidRequestOutcome.UnsupportedType ->
                         proxy.reportError(device, BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ)
                     HidRequestOutcome.UnknownReportId ->
@@ -559,25 +573,154 @@ class HidGamepadManager(private val context: Context, private val listener: List
                         proxy.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
                 }
             } catch (_: SecurityException) {
+                permissionLost()
             }
         }
 
         override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
+            if (token != registrationId) return
             val proxy = hidDevice ?: return
             try {
                 val outcome = HidReportRequests.setReport(
-                    type, id, BluetoothHidDevice.REPORT_TYPE_INPUT
+                    type, id, BluetoothHidDevice.REPORT_TYPE_INPUT, hostType.supportsKeyboard
                 )
                 val response = when (outcome) {
-                    HidRequestOutcome.UnsupportedType ->
-                        BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ
-                    HidRequestOutcome.UnknownReportId ->
-                        BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID
+                    HidRequestOutcome.UnsupportedType -> BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ
+                    HidRequestOutcome.UnknownReportId -> BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID
                     else -> BluetoothHidDevice.ERROR_RSP_SUCCESS
                 }
                 proxy.reportError(device, response)
             } catch (_: SecurityException) {
+                permissionLost()
             }
+        }
+    }
+
+    fun send(state: GamepadState) {
+        delivery?.send(state)
+    }
+
+    fun sendKey(key: Byte) {
+        if (hostType.supportsKeyboard) delivery?.sendKey(key)
+    }
+
+    fun sendKeyReport(report: ByteArray) {
+        if (hostType.supportsKeyboard) delivery?.sendKeyReport(report)
+    }
+
+    fun releaseAllKeys() {
+        if (hostType.supportsKeyboard) delivery?.releaseAllKeys()
+    }
+
+    /**
+     * One in-flight Binder call per link. The main thread can keep receiving input while the
+     * stack is busy. Sticks coalesce in the queue rather than backing up on an executor.
+     */
+    private inner class Delivery(
+        private val proxy: BluetoothHidDevice,
+        val device: BluetoothDevice
+    ) {
+        private val queue = ReportQueue()
+        private val keyQueue = KeyReportQueue()
+        private val keyboardQueue = KeyboardReportQueue()
+        private val policy = DrainPolicy()
+        private val sender = Executors.newSingleThreadExecutor()
+        private var busy = false
+        val gamepad = HidConstants.neutralGamepadReport()
+        val keyboard = HidConstants.neutralKeyboardReport()
+        private val retry = Runnable {
+            policy.onRetryFired()
+            drain()
+        }
+
+        fun send(state: GamepadState) {
+            hostType.writeReport(state, gamepad)
+            queue.offer(gamepad)
+            drain()
+        }
+
+        fun sendKey(key: Byte) {
+            keyboard.fill(0)
+            keyboard[2] = key
+            keyQueue.offer(key)
+            drain()
+        }
+
+        fun sendKeyReport(report: ByteArray) {
+            report.copyInto(keyboard)
+            keyboardQueue.offer(report)
+            drain()
+        }
+
+        fun releaseAllKeys() {
+            keyboard.fill(0)
+            keyQueue.offer(HidConstants.KEY_NONE)
+            keyboardQueue.offer(keyboard)
+            drain()
+        }
+
+        private fun drain() {
+            if (busy || !policy.mayDrainNow() || delivery !== this) return
+            val frame = queue.peek()
+            val key = keyQueue.peek()
+            val keys = keyboardQueue.peek()
+            if (frame == null && key == null && keys == null) return
+            busy = true
+            sender.execute {
+                val sent = try {
+                    when {
+                        frame != null -> proxy.sendReport(device, HidConstants.REPORT_ID, frame)
+                        key != null -> proxy.sendReport(
+                            device, HidConstants.REPORT_ID_KEYBOARD, HidConstants.keyboardReport(key)
+                        )
+                        else -> proxy.sendReport(device, HidConstants.REPORT_ID_KEYBOARD, keys!!)
+                    }
+                } catch (_: SecurityException) {
+                    mainHandler.post { if (delivery === this) permissionLost() }
+                    return@execute
+                } catch (_: IllegalStateException) {
+                    // A profile proxy can be invalidated while its Binder call is in flight.
+                    mainHandler.post {
+                        if (delivery === this) {
+                            closeProfile()
+                            registrationFailed(HidStatus.PROFILE_UNAVAILABLE)
+                        }
+                    }
+                    return@execute
+                }
+                mainHandler.post {
+                    if (delivery !== this) return@post
+                    busy = false
+                    // A newer analog value can replace an in-flight snapshot. Never dequeue it
+                    // based on the old snapshot's acknowledgement.
+                    val backoff = when {
+                        frame != null -> {
+                            queue.complete(frame, sent)
+                        }
+                        key != null -> {
+                            if (keyQueue.peek() != key) !sent
+                            else if (sent) { keyQueue.onSent(); false }
+                            else keyQueue.onFailed() == KeyReportQueue.Outcome.RETRY
+                        }
+                        else -> {
+                            if (keyboardQueue.peek() !== keys) !sent
+                            else if (sent) { keyboardQueue.onSent(); false }
+                            else keyboardQueue.onFailed() == KeyboardReportQueue.Outcome.RETRY
+                        }
+                    }
+                    if (backoff && policy.onRetryNeeded()) mainHandler.postDelayed(retry, RETRY_DELAY_MS)
+                    else drain()
+                }
+            }
+        }
+
+        fun close() {
+            mainHandler.removeCallbacks(retry)
+            sender.shutdownNow()
+            queue.reset()
+            keyQueue.reset()
+            keyboardQueue.reset()
+            policy.reset()
         }
     }
 
@@ -588,42 +731,12 @@ class HidGamepadManager(private val context: Context, private val listener: List
             device.address
         }
 
-    private fun post(block: () -> Unit) {
-        mainHandler.post(block)
-    }
-
     private companion object {
-        /**
-         * HID device subclass advertised over SDP, when the user has not chosen otherwise.
-         *
-         * Hosts — TVs especially — filter their "input device" lists by this byte, so it must
-         * be one of the values the Bluetooth HID profile defines. COMBO (keyboard+pointer
-         * capable) is what off-the-shelf controllers and TV remotes report, and it is what
-         * Samsung's Input Device Manager expects to see; a bare gamepad subclass is skipped by
-         * some firmware, which is exactly what happened the one time it was tried.
-         *
-         * It is no longer the only possible value — see [HostType], which lets someone whose
-         * Fire TV refuses the combo subclass opt into the gamepad one. This stays the default,
-         * so every host known to work is unaffected.
-         */
-        val DEFAULT_SUBCLASS: Byte = HostType.DEFAULT.subclass
+        const val LAST_DEVICE = "last_successful_host"
+        const val PROFILE_TIMEOUT_MS = 8_000L
+        const val CONNECTION_TIMEOUT_MS = 12_000L
         const val MAX_REREGISTER_ATTEMPTS = 4
-
-        /**
-         * How long to wait before offering a refused frame again.
-         *
-         * Short enough that a recovered buffer is used almost immediately, long enough that a
-         * genuinely full one is not hammered. Roughly one HID connection interval.
-         */
-        const val RETRY_DELAY_MS = 8L
-
-
-        /**
-         * Whether to ask for a custom L2CAP flow spec instead of the stack default.
-         *
-         * False is the compatible choice; see [outgoingQos]. Set to true only to restore the
-         * pre-2.5 behaviour, and only if a host is found that actually needs it.
-         */
+        const val RETRY_DELAY_MS = 6L
         const val REQUEST_CUSTOM_QOS = false
     }
 }

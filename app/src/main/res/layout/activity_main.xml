@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/pp_background">
+    android:layout_height="match_parent">
 
     <com.dathaze.pocketpad.ui.ControllerView
         android:id="@+id/controller"
@@ -149,16 +148,24 @@
     <TextView
         android:id="@+id/status"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_height="34dp"
         android:layout_gravity="center_horizontal|top"
         android:layout_marginTop="6dp"
         android:background="@drawable/status_pill"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp"
         android:textColor="@color/pp_text_dim"
-        android:textSize="12sp"
+        android:textSize="15sp"
+        android:minHeight="32dp"
+        android:drawablePadding="6dp"
+        android:gravity="center"
+        android:maxWidth="255dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"
         android:text="@string/status_idle" />
 
 </FrameLayout>

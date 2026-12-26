@@ -452,7 +452,7 @@ class ControllerStyleMappingTest {
     fun everyStyleHasBothPortraitAndLandscapeLayouts() {
         val layoutFor = mapOf(
             "PS" to "Ps", "XBOX" to "Xbox", "SNES" to "Snes",
-            "NES" to "Retro", "GAMEBOY" to "Retro"
+            "NES" to "Retro", "GAMEBOY" to "Retro", "TOUCH" to "Touch"
         )
         layoutFor.forEach { (style, prefix) ->
             listOf("Portrait", "Landscape").forEach { orientation ->
@@ -490,7 +490,7 @@ class ControllerStyleMappingTest {
     fun bothOrientationsPlaceEveryControlTheStyleShows() {
         val layoutFor = mapOf(
             "PS" to "Ps", "XBOX" to "Xbox", "SNES" to "Snes",
-            "NES" to "Retro", "GAMEBOY" to "Retro"
+            "NES" to "Retro", "GAMEBOY" to "Retro", "TOUCH" to "Touch"
         )
         layoutFor.forEach { (style, prefix) ->
             listOf("Portrait", "Landscape").forEach { orientation ->

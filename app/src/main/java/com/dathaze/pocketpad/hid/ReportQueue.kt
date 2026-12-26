@@ -155,6 +155,18 @@ class ReportQueue(
      */
     fun peekNewest(): ByteArray? = frames.lastOrNull()
 
+    /**
+     * Finish an asynchronous send on the queue's owner thread. An analog sample can replace
+     * the head while the previous snapshot is still in the Bluetooth stack. A stale success
+     * must never dequeue that newer value. The return value requests a delayed retry.
+     */
+    fun complete(snapshot: ByteArray, accepted: Boolean): Boolean {
+        if (peek() !== snapshot) return !accepted && !isEmpty
+        if (!accepted) return onFailed() == Outcome.RETRY
+        onSent()
+        return false
+    }
+
     /** The stack accepted the head. */
     fun onSent() {
         val sent = frames.removeFirstOrNull()

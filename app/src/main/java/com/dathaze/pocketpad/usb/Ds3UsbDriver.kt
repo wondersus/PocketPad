@@ -14,6 +14,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.dathaze.pocketpad.R
 import com.dathaze.pocketpad.hid.GamepadState
 import com.dathaze.pocketpad.hid.HidConstants
 
@@ -77,22 +78,22 @@ class Ds3UsbDriver(private val context: Context, private val listener: Listener)
     fun open(device: UsbDevice) {
         close()
         val iface = findHidInterface(device) ?: run {
-            status(false, "PS3 pad: no HID interface found")
+            status(false, context.getString(R.string.ps3_no_interface))
             return
         }
         val conn = usbManager.openDevice(device) ?: run {
-            status(false, "PS3 pad: could not open USB device")
+            status(false, context.getString(R.string.ps3_open_failed))
             return
         }
         if (!conn.claimInterface(iface, true)) {
             conn.close()
-            status(false, "PS3 pad: could not claim interface")
+            status(false, context.getString(R.string.ps3_claim_failed))
             return
         }
         val endpoint = findInterruptIn(iface) ?: run {
             conn.releaseInterface(iface)
             conn.close()
-            status(false, "PS3 pad: no input endpoint")
+            status(false, context.getString(R.string.ps3_no_input))
             return
         }
 
@@ -117,9 +118,8 @@ class Ds3UsbDriver(private val context: Context, private val listener: Listener)
         registerDetachReceiver()
         status(
             true,
-            if (woken >= 0) "PS3 controller connected"
-            else "PS3 pad: connected, but it didn't accept the start command — " +
-                "unplug it and plug it back in"
+            if (woken >= 0) context.getString(R.string.ps3_ready)
+            else context.getString(R.string.ps3_wake_failed)
         )
 
         readerThread = Thread({ readLoop(conn, endpoint) }, "ds3-reader").also { it.start() }
@@ -186,7 +186,7 @@ class Ds3UsbDriver(private val context: Context, private val listener: Listener)
                     intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
             if (device != null && isDs3(device) && running) {
                 close()
-                status(false, "PS3 controller disconnected")
+                status(false, context.getString(R.string.ps3_dropped))
             }
         }
     }
@@ -212,7 +212,7 @@ class Ds3UsbDriver(private val context: Context, private val listener: Listener)
         }
         if (running) {
             running = false
-            status(false, "PS3 controller disconnected")
+            status(false, context.getString(R.string.ps3_dropped))
         }
     }
 
@@ -325,7 +325,7 @@ class Ds3UsbDriver(private val context: Context, private val listener: Listener)
             if (granted && device != null && isDs3(device)) {
                 open(device)
             } else {
-                status(false, "PS3 pad: USB permission denied")
+                status(false, this@Ds3UsbDriver.context.getString(R.string.ps3_no_permission))
             }
         }
     }

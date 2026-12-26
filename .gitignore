@@ -12,4 +12,8 @@ app/build/
 *.apk
 *.aab
 *.keystore
-!debug.keystore
+.kotlin/
+*.p12
+*.jks
+key.properties
+/交付/

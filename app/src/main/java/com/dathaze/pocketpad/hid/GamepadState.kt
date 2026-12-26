@@ -37,17 +37,19 @@ class GamepadState {
     }
 
     /** Serialize to the 9-byte HID input report payload. */
-    fun toReport(): ByteArray = byteArrayOf(
-        (buttons and 0xFF).toByte(),
-        ((buttons shr 8) and 0xFF).toByte(),
-        (hat and 0x0F).toByte(),
-        (lx and 0xFF).toByte(),
-        (ly and 0xFF).toByte(),
-        (rx and 0xFF).toByte(),
-        (ry and 0xFF).toByte(),
-        (lt and 0xFF).toByte(),
-        (rt and 0xFF).toByte()
-    )
+    fun toReport(): ByteArray = ByteArray(HidConstants.GAMEPAD_REPORT_SIZE).also(::writeReport)
+
+    fun writeReport(destination: ByteArray) {
+        destination[0] = buttons.toByte()
+        destination[1] = (buttons ushr 8).toByte()
+        destination[2] = (hat and 0x0F).toByte()
+        destination[3] = lx.toByte()
+        destination[4] = ly.toByte()
+        destination[5] = rx.toByte()
+        destination[6] = ry.toByte()
+        destination[7] = lt.toByte()
+        destination[8] = rt.toByte()
+    }
 
     companion object {
         /**

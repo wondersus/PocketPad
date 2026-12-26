@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tone_iris">Iris</string>
+    <string name="tone_tide">Ocean</string>
+    <string name="tone_fern">Moss</string>
+    <string name="tone_peach">Sunset</string>
+    <string name="tone_linen">Cream</string>
+    <string name="tone_mist">Mint</string>
+    <string name="pattern_black">Black</string>
+    <string name="pattern_gray">Gray</string>
+    <string name="pattern_white">White</string>
+    <string name="pattern_solid">Theme</string>
+    <string name="appearance_tone">Theme</string>
+    <string name="appearance_pattern">Background</string>
+    <string name="appearance_dim">Dim photo</string>
+    <string name="use_existing_photo">Use saved photo</string>
+    <string name="appearance_preview">Hold to preview</string>
+</resources>

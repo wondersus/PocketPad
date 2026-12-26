@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.input.InputManager
@@ -27,7 +28,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import com.dathaze.pocketpad.ui.silentAction
+import com.dathaze.pocketpad.ui.PadDialogs
+import com.dathaze.pocketpad.ui.PadTheme
+import com.dathaze.pocketpad.ui.Backdrop
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -49,10 +55,11 @@ import com.dathaze.pocketpad.ui.ControlScale
 import com.dathaze.pocketpad.ui.BackgroundImage
 import com.dathaze.pocketpad.ui.ControllerView
 import com.dathaze.pocketpad.ui.Haptics
+import com.dathaze.pocketpad.ui.HapticPanel
 import com.dathaze.pocketpad.ui.SettingsSheet
-import com.dathaze.pocketpad.update.AppUpdater
-import com.dathaze.pocketpad.update.UpdateFlow
-import com.dathaze.pocketpad.update.UpdateNoticeController
+import com.dathaze.pocketpad.ui.InputTuning
+import com.dathaze.pocketpad.ui.LayoutPicker
+import com.dathaze.pocketpad.ui.TuningDialog
 import com.dathaze.pocketpad.usb.Ds3UsbDriver
 import kotlin.math.roundToInt
 
@@ -84,18 +91,15 @@ class MainActivity : AppCompatActivity(),
     private lateinit var hidManager: HidGamepadManager
     private lateinit var ds3Driver: Ds3UsbDriver
 
-    /**
-     * The in-app updater, built the first time the user picks "Check for updates". An install
-     * that never opens that menu never constructs it and never makes a request.
-     */
-    private var updateFlow: UpdateFlow? = null
-
-    /**
-     * The quiet once-a-day update check and its strip. Created lazily so nothing happens
-     * unless [onCreate] schedules it.
-     */
-    private val updateNotice by lazy {
-        UpdateNoticeController(this, AppUpdater(this)) { openUpdateFlow() }
+    private val session get() = application as PadApplication
+    private var tuningDialog: TuningDialog? = null
+    private var layoutPicker: LayoutPicker? = null
+    private var hapticPanel: HapticPanel? = null
+    private val endPairing = Runnable {
+        if (!hidManager.isConnected && controllerView.linkState == ControllerView.LinkState.DISCOVERABLE) {
+            controllerView.linkState = ControllerView.LinkState.IDLE
+            statusView.setText(R.string.status_registered)
+        }
     }
 
     /**
@@ -119,8 +123,6 @@ class MainActivity : AppCompatActivity(),
      */
     private var deviceScanner: DeviceScanner? = null
 
-    /** True while the original TV menu keys are the active mapping. */
-
     /**
      * Physical controller input, kept per device so one disconnecting drops
      * only its own contribution.
@@ -133,6 +135,11 @@ class MainActivity : AppCompatActivity(),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         setContentView(R.layout.activity_main)
 
         controllerView = findViewById(R.id.controller)
@@ -144,7 +151,10 @@ class MainActivity : AppCompatActivity(),
         sizeSection = findViewById(R.id.sizeSection)
         setUpEditPanelDrag()
         controllerView.listener = this
+        controllerView.onClickSound = session.clicks::play
 
+        sizeSlider.isSoundEffectsEnabled = false
+        sizeSlider.isHapticFeedbackEnabled = false
         sizeSlider.max = ControlScale.SLIDER_STEPS
         controllerView.onSelectionChanged = { name, scale, centreY ->
             showSelection(name, scale, centreY)
@@ -166,8 +176,8 @@ class MainActivity : AppCompatActivity(),
                 override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
             }
         )
-        sizeReset.setOnClickListener {
-            val name = selectedControlName ?: return@setOnClickListener
+        sizeReset.silentAction {
+            val name = selectedControlName ?: return@silentAction
             controllerView.resetSelectedControlSize()
             Toast.makeText(
                 this,
@@ -176,7 +186,7 @@ class MainActivity : AppCompatActivity(),
             ).show()
         }
 
-        findViewById<android.widget.Button>(R.id.editSave).setOnClickListener {
+        findViewById<android.widget.Button>(R.id.editSave).silentAction {
             if (controllerView.isPanningBackground) {
                 saveBackgroundPan()
             } else {
@@ -197,7 +207,7 @@ class MainActivity : AppCompatActivity(),
                 ).show()
             }
         }
-        findViewById<android.widget.Button>(R.id.editReset).setOnClickListener {
+        findViewById<android.widget.Button>(R.id.editReset).silentAction {
             if (controllerView.isPanningBackground) {
                 controllerView.centerBackground()
             } else {
@@ -205,7 +215,7 @@ class MainActivity : AppCompatActivity(),
                 Toast.makeText(this, R.string.edit_defaults_restored, Toast.LENGTH_SHORT).show()
             }
         }
-        findViewById<android.widget.Button>(R.id.editCancel).setOnClickListener {
+        findViewById<android.widget.Button>(R.id.editCancel).silentAction {
             if (controllerView.isPanningBackground) {
                 val prefs = getPreferences(MODE_PRIVATE)
                 controllerView.setBackgroundPan(
@@ -219,32 +229,31 @@ class MainActivity : AppCompatActivity(),
             finishLayoutEdit()
         }
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        statusView.silentAction { settingsSheet.show(settingsHost, connection = true) }
         enterImmersiveMode()
 
         // Build the Bluetooth manager before restoring preferences: applying a
         // saved skin fires onTouchStateChanged, which sends through hidManager.
-        hidManager = HidGamepadManager(this, this)
+        hidManager = session.hid
         ds3Driver = Ds3UsbDriver(this, this)
 
         restoreControllerPrefs()
+        applyAppearance()
         loadBackgroundImage()
 
-        if (hasBluetoothPermissions()) {
-            startHid()
-        } else {
-            requestBluetoothPermissions()
-        }
+        if (!hasBluetoothPermissions()) requestBluetoothPermissions()
 
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.registerInputDeviceListener(inputDeviceListener, null)
 
         handleUsbIntent(intent)
         ds3Driver.findAttachedDs3()?.let { ds3Driver.openOrRequestPermission(it) }
+        savedInstanceState?.getString(SETTINGS_PAGE)?.let { settingsSheet.restore(settingsHost, it) }
+    }
 
-        // Quietly asks GitHub a few seconds from now whether anything newer is published, at
-        // most once a day, and says nothing unless there is. Never downloads on its own.
-        updateNotice.scheduleAutomaticCheck()
+    override fun onSaveInstanceState(outState: Bundle) {
+        settingsSheet.currentPage()?.let { outState.putString(SETTINGS_PAGE, it) }
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -254,17 +263,28 @@ class MainActivity : AppCompatActivity(),
 
     override fun onResume() {
         super.onResume()
-        // If Bluetooth was off at launch, retry once the user comes back.
-        if (::hidManager.isInitialized && hasBluetoothPermissions()) hidManager.start()
-        // A controller may have been unplugged while we were away.
+        session.clicks.open()
+        if (hasBluetoothPermissions()) startHid()
+        else statusView.setText(R.string.bt_permission_needed)
+        hapticPanel?.resize()
         pruneDetachedControllers()
-        // Coming back from Android's "install unknown apps" screen: put the update that was
-        // waiting on that permission back in front of the user. Null unless they opened the
-        // updater, so this costs nothing for everyone else.
-        updateFlow?.onActivityResumed()
-        // A version dismissed earlier stays dismissed; this only re-evaluates, it does not
-        // re-show what was already waved away.
-        updateNotice.refresh()
+    }
+
+    override fun onStop() {
+        releaseInputs()
+        if (!isChangingConfigurations) {
+            session.clicks.close()
+            session.hide(this)
+        }
+        super.onStop()
+    }
+
+    private fun releaseInputs() {
+        externalInputs.releaseHeld()
+        externalState.reset()
+        controllerView.cancelTouches()
+        sendMerged()
+        if (hostType.supportsKeyboard) hidManager.releaseAllKeys()
     }
 
     /**
@@ -305,12 +325,16 @@ class MainActivity : AppCompatActivity(),
         // Guarded so a failure during onCreate can't turn into a second crash.
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.unregisterInputDeviceListener(inputDeviceListener)
-        updateNotice.dispose()
+        mainHandler.removeCallbacks(endPairing)
+        tuningDialog?.dismiss()
+        layoutPicker?.dismiss()
+        hapticPanel?.dismiss()
+        settingsSheet.dismiss()
         // Leaving mid-scan must still stop the radio and unregister the receiver.
         deviceScanner?.stop()
         deviceScanner = null
         if (::ds3Driver.isInitialized) ds3Driver.release()
-        if (::hidManager.isInitialized) hidManager.stop()
+        if (::hidManager.isInitialized) session.detach(this, isFinishing)
         // Guarded for the same reason as the two above: setContentView or findViewById failing
         // would leave this unset, and an unguarded read here would throw on the way out and
         // bury the exception that actually caused the problem.
@@ -326,10 +350,13 @@ class MainActivity : AppCompatActivity(),
         }
         // Keep the status pill clear of the camera cutout.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(statusView) { view, insets ->
-            val top = insets.getInsets(
+            val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            ).top
-            view.translationY = top.toFloat()
+            )
+            view.translationY = safe.top.toFloat()
+            val available = (resources.displayMetrics.widthPixels - 2 * maxOf(safe.left, safe.right)).coerceAtLeast(1)
+            val fraction = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) .42f else .84f
+            statusView.maxWidth = minOf((226 * resources.displayMetrics.density).roundToInt(), (available * fraction).roundToInt())
             insets
         }
     }
@@ -344,8 +371,8 @@ class MainActivity : AppCompatActivity(),
      */
     private fun bluetoothReadiness(): BluetoothReadiness = BluetoothReadiness.of(
         sdkInt = Build.VERSION.SDK_INT,
-        hasConnect = granted(Manifest.permission.BLUETOOTH_CONNECT),
-        hasAdvertise = granted(Manifest.permission.BLUETOOTH_ADVERTISE),
+        hasConnect = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(Manifest.permission.BLUETOOTH_CONNECT),
+        hasAdvertise = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(Manifest.permission.BLUETOOTH_ADVERTISE),
         hasScan = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             granted(Manifest.permission.BLUETOOTH_SCAN)
     )
@@ -396,24 +423,17 @@ class MainActivity : AppCompatActivity(),
     private fun startHid() {
         // Before start(), so the first registration already carries the chosen subclass.
         hidManager.setHostType(hostType)
-        hidManager.start()
-        reconnectLastDevice()
+        session.open(this, getPreferences(MODE_PRIVATE).getBoolean(TuningDialog.BACKGROUND, true))
     }
 
-    /**
-     * Choose what PocketPad advertises itself as.
-     *
-     * Only the SDP subclass byte changes; the descriptor, the report IDs and the SDP name are
-     * the same either way, so a host that pairs sees the same controller. The byte is what
-     * some hosts filter their pairing lists on — which is the entire reason this exists.
-     */
     private fun showHostTypePicker() {
         val types = HostType.entries
         val labels = arrayOf(
+            getString(R.string.host_type_gamepad),
             getString(R.string.host_type_tv_pc),
             getString(R.string.host_type_fire_tv),
         )
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.action_host_type)
             .setSingleChoiceItems(labels, types.indexOf(hostType)) { dialog, which ->
                 dialog.dismiss()
@@ -425,37 +445,34 @@ class MainActivity : AppCompatActivity(),
 
     private fun setHostType(type: HostType) {
         if (type == hostType) return
+        releaseInputs()
         hostType = type
+        if (!type.supportsKeyboard) setKeyboardMode(KeyboardMode.OFF)
         getPreferences(MODE_PRIVATE).edit()
             .putString(HostType.PREF, type.storedValue)
             .apply()
-        // Re-registers immediately, so the new byte is on the air without a restart.
+        mainHandler.removeCallbacks(endPairing)
         hidManager.setHostType(type)
         // A host records what a device said it was the first time and does not look again, so
         // an existing pairing has to be removed on the host before this can take effect.
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.action_host_type)
             .setMessage(
-                if (type == HostType.FIRE_TV) R.string.host_type_fire_tv_note
-                else R.string.host_type_tv_pc_note
+                when (type) {
+                    HostType.GAMEPAD -> R.string.host_type_gamepad_note
+                    HostType.FIRE_TV -> R.string.host_type_fire_tv_note
+                    HostType.TV_PC -> R.string.host_type_tv_pc_note
+                }
             )
             .setPositiveButton(android.R.string.ok, null)
             .show()
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun reconnectLastDevice() {
-        val address = getPreferences(MODE_PRIVATE).getString(PREF_LAST_DEVICE, null) ?: return
-        if (!BluetoothAdapter.checkBluetoothAddress(address)) return
-        val device = hidManager.bondedDevices().firstOrNull { it.address == address } ?: return
-        hidManager.connectTo(device)
     }
 
     // -------------------------------------------------------------- settings
 
     private fun restoreControllerPrefs() {
         val prefs = getPreferences(MODE_PRIVATE)
-        controllerView.skin = when (prefs.getString(PREF_SKIN, "PS")) {
+        controllerView.skin = when (prefs.getString(PREF_SKIN, "XBOX")) {
             "XBOX" -> ControllerView.Skin.XBOX
             "SNES" -> ControllerView.Skin.SNES
             "NES" -> ControllerView.Skin.NES
@@ -463,18 +480,71 @@ class MainActivity : AppCompatActivity(),
             "TOUCH" -> ControllerView.Skin.TOUCH
             else -> ControllerView.Skin.PS
         }
-        controllerView.haptics.level = when (prefs.getString(PREF_HAPTICS, "STRONG")) {
-            "OFF" -> Haptics.Level.OFF
-            "LIGHT" -> Haptics.Level.LIGHT
-            else -> Haptics.Level.STRONG
-        }
+        val storedLevel = prefs.getString(PREF_HAPTICS, null)
+        controllerView.haptics.level = Haptics.Level.entries.firstOrNull { it.name == storedLevel }
+            ?: Haptics.Level.MEDIUM
+        controllerView.haptics.stopsEnabled = prefs.getBoolean(PREF_STOPS, true)
         // PREF_TV_NAV is still read so an upgrade keeps whatever the user last chose; see
         // KeyboardMode.fromPrefs. Nothing can land on PC Keys without having picked it.
         keyboardMode = KeyboardMode.fromPrefs(
             prefs.getString(KeyboardMode.PREF, null),
             prefs.getBoolean(PREF_TV_NAV, false),
         )
-        hostType = HostType.fromPrefs(prefs.getString(HostType.PREF, null))
+        hostType = HostType.fromPrefs(prefs.getString(HostType.PREF, HostType.GAMEPAD.storedValue))
+        if (!hostType.supportsKeyboard) keyboardMode = KeyboardMode.OFF
+        applyTuning()
+    }
+
+    private fun applyTuning() {
+        val prefs = getPreferences(MODE_PRIVATE)
+        controllerView.tuning = InputTuning.load(prefs)
+        hidManager.autoReconnect = prefs.getBoolean(TuningDialog.AUTO, true)
+        session.setBackground(prefs.getBoolean(TuningDialog.BACKGROUND, true))
+        val orientation = if (prefs.getBoolean(TuningDialog.LANDSCAPE, true)) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        if (requestedOrientation != orientation) requestedOrientation = orientation
+        if (prefs.getBoolean(TuningDialog.SCREEN, true)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun applyAppearance() {
+        val theme = PadTheme.current(this)
+        controllerView.palette = theme
+        controllerView.backdrop = PadTheme.backdrop(this)
+        controllerView.photoDim = PadTheme.dim(this)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(theme.background))
+        PadDialogs.styleEditor(this)
+        styleStatus()
+    }
+
+    private fun styleStatus() {
+        val theme = controllerView.palette
+        val density = resources.displayMetrics.density
+        val connected = hidManager.isConnected
+        val color = if (connected) theme.success else theme.primary
+        statusView.apply {
+            background = GradientDrawable().apply {
+                cornerRadius = density * 32f
+                setColor(theme.surface)
+            }
+            includeFontPadding = false
+            typeface = PadTheme.font(this@MainActivity, 600)
+            setTextColor(if (connected) color else theme.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, PadTheme.size(context, 15f))
+            val icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_pp_bluetooth)?.mutate()
+            icon?.setBounds(0, 0, (18 * density).roundToInt(), (18 * density).roundToInt())
+            icon?.setTint(color)
+            setCompoundDrawablesRelative(icon, null, null, null)
+        }
+    }
+
+    private fun showTuning() {
+        tuningDialog?.dismiss()
+        tuningDialog = TuningDialog(this, getPreferences(MODE_PRIVATE), ::applyTuning, ::onOpenSettings).also { it.show() }
     }
 
     /**
@@ -501,6 +571,10 @@ class MainActivity : AppCompatActivity(),
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        tuningDialog?.resize()
+        layoutPicker?.resize()
+        hapticPanel?.resize()
+        PadDialogs.styleEditor(this)
         settingsSheet.onConfigurationChanged()
         // The editor panel has to be placed again for the same reason the sheet has to be
         // rebuilt: nothing is recreated on rotation, so its side, width and margins are all
@@ -542,16 +616,9 @@ class MainActivity : AppCompatActivity(),
             ControllerView.Skin.TOUCH -> getString(R.string.sheet_style_touch)
         }
 
-        override fun vibrationLabel(): String = getString(
-            when (controllerView.haptics.level) {
-                Haptics.Level.OFF -> R.string.sheet_vibration_off
-                Haptics.Level.LIGHT -> R.string.sheet_vibration_light
-                Haptics.Level.STRONG -> R.string.sheet_vibration_strong
-            }
-        )
-
         override fun hostTypeLabel(): String = getString(
             when (hostType) {
+                HostType.GAMEPAD -> R.string.sheet_host_gamepad
                 HostType.TV_PC -> R.string.sheet_host_tv_pc
                 HostType.FIRE_TV -> R.string.sheet_host_fire_tv
             }
@@ -565,42 +632,37 @@ class MainActivity : AppCompatActivity(),
             }
         )
 
-        override fun pendingUpdateLabel(): String? = updateNotice.pendingUpdateLabel()
+        override fun onAppearanceChanged() = applyAppearance()
+        override fun onPhotoDim(level: Int) {
+            controllerView.photoDim = level
+            PadTheme.setDim(this@MainActivity, level)
+        }
+        override fun onOpenTuning() = showTuning()
 
         override fun onConnectToPaired() = showPairedDevicePicker()
         override fun onMakeDiscoverable() = makeDiscoverable()
         override fun onPairWithHost() = showPairWithHost()
         override fun onChooseHostType() = showHostTypePicker()
-        override fun onDisconnect() = hidManager.disconnect()
+        override fun canCancelConnection() = hidManager.canCancelConnection
+        override fun onDisconnect() = session.disconnect()
         override fun onChooseStyle() = showSkinPicker()
         override fun onMoveButtons() = startLayoutEdit()
         override fun onChooseVibration() = showHapticsPicker()
         override fun onChooseKeyboardMode() = showKeyboardModePicker()
         override fun onBackgroundPicture() = showBackgroundMenu()
-        override fun onCheckForUpdates() = checkForUpdates()
+        override fun onCheckForUpdates() = showAbout()
         override fun onBluetoothSettings() {
             startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
         }
         override fun onHelp() = showHelp()
     }
 
-    /**
-     * Opens the in-app updater.
-     *
-     * Only ever reached from this menu. Nothing checks for updates on its own — a check that
-     * fired on launch or in the background could interrupt a game or a Bluetooth session, so
-     * the one that runs is the one the user asked for. The HID link is left untouched; the
-     * dialog sits over the controller and the pad keeps working underneath it.
-     */
-    /**
-     * The manual menu action. Always does a fresh check — the once-a-day window belongs to the
-     * automatic notice and must never make the button refuse to look.
-     */
-    private fun checkForUpdates() = openUpdateFlow()
-
-    private fun openUpdateFlow() {
-        val flow = updateFlow ?: UpdateFlow(this).also { updateFlow = it }
-        flow.start()
+    private fun showAbout() {
+        PadDialogs.builder(this)
+            .setTitle(R.string.action_check_updates)
+            .setMessage(R.string.version_details)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     /**
@@ -665,6 +727,8 @@ class MainActivity : AppCompatActivity(),
         // screen wide in landscape: 55% of 1080 instead of 55% of 2340. The configuration is
         // updated before onConfigurationChanged runs, so it is right on the first try.
         val density = resources.displayMetrics.density
+        val cutout = androidx.core.view.ViewCompat.getRootWindowInsets(controllerView)
+            ?.getInsets(WindowInsetsCompat.Type.displayCutout()) ?: androidx.core.graphics.Insets.NONE
         val screenWidth = (resources.configuration.screenWidthDp * density).toInt()
         val percent = resources.getInteger(R.integer.edit_panel_width_percent)
         val marginV = resources.getDimensionPixelSize(R.dimen.edit_panel_margin_v)
@@ -685,9 +749,10 @@ class MainActivity : AppCompatActivity(),
                 val floor = resources.getDimensionPixelSize(R.dimen.edit_panel_min_width)
                 wanted.coerceIn(floor.coerceAtMost(screenWidth), screenWidth)
             }
-        params.setMargins(marginH, marginV, marginH, marginV)
-        params.marginStart = marginH
-        params.marginEnd = marginH
+        val edge = marginH + maxOf(cutout.left, cutout.right)
+        params.setMargins(edge, marginV + cutout.top, edge, marginV + cutout.bottom)
+        params.marginStart = edge
+        params.marginEnd = edge
         editBar.layoutParams = params
 
         // A deliberate drag survives everything but an actual change of side — otherwise every
@@ -727,18 +792,12 @@ class MainActivity : AppCompatActivity(),
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val parentWidth = (editBar.parent as android.view.View).width
                     val parentHeight = (editBar.parent as android.view.View).height
-                    // Clamped so the panel can be moved aside but never off the screen, which
-                    // would take SAVE and CANCEL with it.
-                    val maxX = ((parentWidth - editBar.width) / 2f).coerceAtLeast(0f)
-                    val slackY = (parentHeight - editBar.height).coerceAtLeast(0).toFloat()
-                    // Which way it can travel depends on the edge it is anchored to: a panel
-                    // held to the bottom can only move up, and one held to the top only down.
-                    val anchoredBottom =
-                        (editBar.layoutParams as android.widget.FrameLayout.LayoutParams)
-                            .gravity and android.view.Gravity.BOTTOM == android.view.Gravity.BOTTOM
-                    val lowY = if (anchoredBottom) -slackY else 0f
-                    val highY = if (anchoredBottom) 0f else slackY
-                    editBar.translationX = (startX + event.rawX - downX).coerceIn(-maxX, maxX)
+                    val margin = editBar.layoutParams as android.widget.FrameLayout.LayoutParams
+                    val lowX = (margin.leftMargin - editBar.left).coerceAtMost(0).toFloat()
+                    val highX = (parentWidth - margin.rightMargin - editBar.right).coerceAtLeast(0).toFloat()
+                    val lowY = (margin.topMargin - editBar.top).coerceAtMost(0).toFloat()
+                    val highY = (parentHeight - margin.bottomMargin - editBar.bottom).coerceAtLeast(0).toFloat()
+                    editBar.translationX = (startX + event.rawX - downX).coerceIn(lowX, highX)
                     editBar.translationY = (startY + event.rawY - downY).coerceIn(lowY, highY)
                     true
                 }
@@ -754,7 +813,6 @@ class MainActivity : AppCompatActivity(),
         sizeSection.visibility = android.view.View.VISIBLE
         editBar.visibility = android.view.View.VISIBLE
         statusView.visibility = android.view.View.GONE
-        Toast.makeText(this, R.string.edit_hint, Toast.LENGTH_LONG).show()
     }
 
     private fun finishLayoutEdit() {
@@ -802,6 +860,8 @@ class MainActivity : AppCompatActivity(),
                     .putFloat(PREF_BG_Y, 0.5f)
                     .apply()
                 controllerView.setBackgroundImage(bitmap, 0.5f, 0.5f)
+                PadTheme.setBackdrop(this, Backdrop.PHOTO)
+                controllerView.backdrop = Backdrop.PHOTO
                 startBackgroundPan()
             }
         }
@@ -875,6 +935,8 @@ class MainActivity : AppCompatActivity(),
 
     private fun saveBackgroundPan() {
         val (panX, panY) = controllerView.finishBackgroundPan()
+        PadTheme.setBackdrop(this, Backdrop.PHOTO)
+        controllerView.backdrop = Backdrop.PHOTO
         getPreferences(MODE_PRIVATE).edit()
             .putFloat(PREF_BG_X, panX)
             .putFloat(PREF_BG_Y, panY)
@@ -885,6 +947,10 @@ class MainActivity : AppCompatActivity(),
 
     private fun removeBackground() {
         backgroundFile().delete()
+        if (controllerView.backdrop == Backdrop.PHOTO) {
+            PadTheme.setBackdrop(this, Backdrop.SOLID)
+            controllerView.backdrop = Backdrop.SOLID
+        }
         controllerView.setBackgroundImage(null, 0.5f, 0.5f)
         Toast.makeText(this, R.string.bg_removed, Toast.LENGTH_SHORT).show()
     }
@@ -896,11 +962,12 @@ class MainActivity : AppCompatActivity(),
                 getString(R.string.bg_choose),
                 getString(R.string.bg_adjust),
                 getString(R.string.bg_remove)
-            )
+            ) + if (controllerView.backdrop != Backdrop.PHOTO)
+                arrayOf(getString(R.string.use_existing_photo)) else emptyArray()
         } else {
             arrayOf(getString(R.string.bg_choose))
         }
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.action_background)
             .setItems(items) { _, which ->
                 when {
@@ -911,6 +978,10 @@ class MainActivity : AppCompatActivity(),
                     )
                     which == 1 && hasImage -> startBackgroundPan()
                     which == 2 && hasImage -> removeBackground()
+                    which == 3 && hasImage -> {
+                        PadTheme.setBackdrop(this, Backdrop.PHOTO)
+                        controllerView.backdrop = Backdrop.PHOTO
+                    }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -925,13 +996,17 @@ class MainActivity : AppCompatActivity(),
      * selected index maps straight onto it.
      */
     private fun showKeyboardModePicker() {
+        if (!hostType.supportsKeyboard) {
+            Toast.makeText(this, R.string.keyboard_needs_combo, Toast.LENGTH_LONG).show()
+            return
+        }
         val modes = KeyboardMode.entries.toTypedArray()
         val labels = arrayOf(
             getString(R.string.keys_mode_off),
             getString(R.string.keys_mode_tv),
             getString(R.string.keys_mode_pc),
         )
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.sheet_keyboard_mode)
             .setSingleChoiceItems(labels, modes.indexOf(keyboardMode)) { dialog, which ->
                 dialog.dismiss()
@@ -964,72 +1039,31 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun showSkinPicker() {
-        val skins = arrayOf(
-            getString(R.string.skin_ps),
-            getString(R.string.skin_xbox),
-            getString(R.string.skin_snes),
-            getString(R.string.skin_nes),
-            getString(R.string.skin_gameboy),
-            getString(R.string.skin_touch)
-        )
-        val current = when (controllerView.skin) {
-            ControllerView.Skin.PS -> 0
-            ControllerView.Skin.XBOX -> 1
-            ControllerView.Skin.SNES -> 2
-            ControllerView.Skin.NES -> 3
-            ControllerView.Skin.GAMEBOY -> 4
-            ControllerView.Skin.TOUCH -> 5
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.action_skin)
-            .setSingleChoiceItems(skins, current) { dialog, which ->
-                val (skin, key) = when (which) {
-                    1 -> ControllerView.Skin.XBOX to "XBOX"
-                    2 -> ControllerView.Skin.SNES to "SNES"
-                    3 -> ControllerView.Skin.NES to "NES"
-                    4 -> ControllerView.Skin.GAMEBOY to "GAMEBOY"
-                    5 -> ControllerView.Skin.TOUCH to "TOUCH"
-                    else -> ControllerView.Skin.PS to "PS"
-                }
-                controllerView.skin = skin
-                getPreferences(MODE_PRIVATE).edit().putString(PREF_SKIN, key).apply()
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        layoutPicker?.dismiss()
+        layoutPicker = LayoutPicker(this, controllerView.skin, ::onOpenSettings) { skin ->
+            controllerView.skin = skin
+            getPreferences(MODE_PRIVATE).edit().putString(PREF_SKIN, skin.name).apply()
+        }.also { it.show() }
     }
 
     private fun showHapticsPicker() {
-        val levels = arrayOf(
-            getString(R.string.haptics_strong),
-            getString(R.string.haptics_light),
-            getString(R.string.haptics_off)
-        )
-        val current = when (controllerView.haptics.level) {
-            Haptics.Level.STRONG -> 0
-            Haptics.Level.LIGHT -> 1
-            Haptics.Level.OFF -> 2
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.action_haptics)
-            .setSingleChoiceItems(levels, current) { dialog, which ->
-                val (level, key) = when (which) {
-                    1 -> Haptics.Level.LIGHT to "LIGHT"
-                    2 -> Haptics.Level.OFF to "OFF"
-                    else -> Haptics.Level.STRONG to "STRONG"
-                }
-                controllerView.haptics.level = level
-                getPreferences(MODE_PRIVATE).edit().putString(PREF_HAPTICS, key).apply()
-                controllerView.haptics.press()
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        hapticPanel?.dismiss()
+        hapticPanel = HapticPanel(this, controllerView.haptics, session.clicks, ::onOpenSettings) { strength, stops ->
+            getPreferences(MODE_PRIVATE).edit()
+                .putString(PREF_HAPTICS, strength.name).putBoolean(PREF_STOPS, stops).apply()
+        }.also { it.show() }
     }
 
-    @SuppressLint("MissingPermission")
     private fun showPairedDevicePicker() {
-        val devices = hidManager.bondedDevices()
+        if (!hasBluetoothPermissions()) {
+            requestBluetoothPermissions()
+            return
+        }
+        val devices = hidManager.bondedDevices().partition {
+            try {
+                it.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER
+            } catch (_: SecurityException) { false }
+        }.let { (computers, other) -> computers + other }
         if (devices.isEmpty()) {
             Toast.makeText(this, R.string.no_paired_devices, Toast.LENGTH_LONG).show()
             return
@@ -1041,17 +1075,14 @@ class MainActivity : AppCompatActivity(),
                 device.address
             }
         }.toTypedArray()
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.action_connect_paired)
-            .setItems(names) { _, which -> connectAndRemember(devices[which]) }
+            .setItems(names) { _, which -> connectToHost(devices[which]) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun connectAndRemember(device: BluetoothDevice) {
-        getPreferences(MODE_PRIVATE).edit()
-            .putString(PREF_LAST_DEVICE, device.address)
-            .apply()
+    private fun connectToHost(device: BluetoothDevice) {
         hidManager.connectTo(device)
     }
 
@@ -1106,11 +1137,14 @@ class MainActivity : AppCompatActivity(),
         // No setMessage here: a message and a list adapter compete for the dialog's content
         // slot, and the list wins, so the hint would simply never be drawn. It goes out as a
         // toast below instead.
-        val dialog = AlertDialog.Builder(this)
+        val dialog = PadDialogs.builder(this)
             .setTitle(R.string.pair_scan_title)
-            .setAdapter(adapter) { _, which -> shown.getOrNull(which)?.let { beginBond(it) } }
+            .setAdapter(adapter, null)
             .setNegativeButton(android.R.string.cancel, null)
-            .setOnDismissListener { deviceScanner?.stop() }
+            .setOnDismissListener {
+                deviceScanner?.stop()
+                deviceScanner = null
+            }
             .create()
 
         val scanner = DeviceScanner(this, object : DeviceScanner.Listener {
@@ -1131,7 +1165,7 @@ class MainActivity : AppCompatActivity(),
                 dialog.dismiss()
                 // Bonded is not connected. The outward HID connection is the step that makes
                 // the host enumerate a controller, and nothing else performs it.
-                connectAndRemember(device)
+                connectToHost(device)
             }
 
             override fun onBondFailed(device: BluetoothDevice) {
@@ -1142,6 +1176,10 @@ class MainActivity : AppCompatActivity(),
         })
         deviceScanner = scanner
         dialog.show()
+        // The default list listener dismisses immediately and unregisters the bond receiver.
+        dialog.listView.setOnItemClickListener { _, _, which, _ ->
+            shown.getOrNull(which)?.let { beginBond(it) }
+        }
         Toast.makeText(this, R.string.pair_scan_hint, Toast.LENGTH_LONG).show()
 
         if (!scanner.start()) {
@@ -1194,7 +1232,11 @@ class MainActivity : AppCompatActivity(),
     private val discoverableLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        if (hidManager.isConnected) return@registerForActivityResult
         if (result.resultCode > 0) {
+            session.pairing(result.resultCode)
+            mainHandler.removeCallbacks(endPairing)
+            mainHandler.postDelayed(endPairing, result.resultCode * 1000L)
             controllerView.linkState = ControllerView.LinkState.DISCOVERABLE
             statusView.text = getString(R.string.status_discoverable)
             Toast.makeText(this, R.string.discoverable_hint, Toast.LENGTH_LONG).show()
@@ -1205,15 +1247,12 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun showHelp() {
-        AlertDialog.Builder(this)
+        PadDialogs.builder(this)
             .setTitle(R.string.action_help)
-            // The PC/tablet steps are appended rather than folded into help_text: the
-            // phone-has-to-connect-outwards step is the one people miss, and it reads better
-            // as its own block than buried in the TV instructions.
             .setMessage(
-                getString(R.string.help_text) + "\n\n" +
+                getString(R.string.help_windows) + "\n\n" +
+                    getString(R.string.help_text) + "\n\n" +
                     getString(R.string.help_firetv) + "\n\n" +
-                    getString(R.string.help_windows) + "\n\n" +
                     getString(R.string.help_touch)
             )
             .setPositiveButton(android.R.string.ok, null)
@@ -1418,6 +1457,10 @@ class MainActivity : AppCompatActivity(),
     // ------------------------------------------------------------ HID events
 
     override fun onHidStatus(status: HidGamepadManager.HidStatus, deviceName: String?) {
+        if (status != HidGamepadManager.HidStatus.READY ||
+            controllerView.linkState != ControllerView.LinkState.DISCOVERABLE) {
+            controllerView.linkState = ControllerView.LinkState.IDLE
+        } else return
         statusView.text = when (status) {
             HidGamepadManager.HidStatus.BLUETOOTH_OFF -> getString(R.string.status_bt_off)
             HidGamepadManager.HidStatus.REGISTERING -> getString(R.string.status_registering)
@@ -1430,35 +1473,34 @@ class MainActivity : AppCompatActivity(),
             HidGamepadManager.HidStatus.REGISTRATION_FAILED ->
                 getString(R.string.status_registration_failed)
             HidGamepadManager.HidStatus.CONNECT_REFUSED ->
-                getString(R.string.status_connect_refused, deviceName ?: "that device")
+                getString(R.string.status_connect_refused, deviceName ?: getString(R.string.pad_device))
             HidGamepadManager.HidStatus.PROFILE_UNAVAILABLE ->
                 getString(R.string.status_profile_unavailable)
         }
-        statusView.setTextColor(STATUS_DIM)
+        styleStatus()
+        if (status == HidGamepadManager.HidStatus.CONNECTING) settingsSheet.onConfigurationChanged()
     }
 
     @SuppressLint("MissingPermission")
     override fun onHidConnected(device: BluetoothDevice?) {
         val name = try {
-            device?.name ?: device?.address ?: "TV"
+            device?.name ?: device?.address ?: getString(R.string.pad_device)
         } catch (_: SecurityException) {
-            device?.address ?: "TV"
+            device?.address ?: getString(R.string.pad_device)
         }
         statusView.text = getString(R.string.status_connected, name)
-        statusView.setTextColor(STATUS_CONNECTED)
+        styleStatus()
         controllerView.linkState = ControllerView.LinkState.CONNECTED
-        // A fresh link starts with nothing held, whichever mapping is active.
-        hidManager.releaseAllKeys()
-        device?.let {
-            getPreferences(MODE_PRIVATE).edit()
-                .putString(PREF_LAST_DEVICE, it.address)
-                .apply()
-        }
+        mainHandler.removeCallbacks(endPairing)
+        releaseInputs()
+        settingsSheet.onConfigurationChanged()
     }
 
     override fun onHidDisconnected() {
+        releaseInputs()
+        settingsSheet.onConfigurationChanged()
         statusView.text = getString(R.string.status_disconnected)
-        statusView.setTextColor(STATUS_DIM)
+        styleStatus()
         controllerView.linkState = ControllerView.LinkState.IDLE
     }
 
@@ -1467,10 +1509,9 @@ class MainActivity : AppCompatActivity(),
         const val PREF_TV_NAV = "tv_navigation"
         const val PREF_BG_X = "background_pan_x"
         const val PREF_BG_Y = "background_pan_y"
-        const val PREF_LAST_DEVICE = "last_device_address"
         const val PREF_SKIN = "controller_skin"
         const val PREF_HAPTICS = "haptics_level"
-        const val STATUS_CONNECTED = 0xFF35C98A.toInt()
-        const val STATUS_DIM = 0xFF8A8FA8.toInt()
+        const val PREF_STOPS = "haptics_stops"
+        const val SETTINGS_PAGE = "open_settings_page"
     }
 }

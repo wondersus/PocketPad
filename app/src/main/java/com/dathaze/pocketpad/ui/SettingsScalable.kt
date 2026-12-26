@@ -1,137 +1,121 @@
 package com.dathaze.pocketpad.ui
 
+import android.app.Activity
+import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
-import android.widget.ImageView
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.dathaze.pocketpad.R
 import kotlin.math.roundToInt
 
-/**
- * Something in the settings list that can be shrunk to help the list fit on one screen.
- *
- * [SettingsListView] shrinks every row and heading by the same factor rather than letting the
- * list scroll. The factor always applies to the view's *natural* size, never to its current one:
- * scaling repeatedly from the current size compounds, and after three passes the rows would have
- * collapsed to nothing. So each implementation reads its natural sizes once, on inflation, and
- * every later call works from those.
- */
-interface SettingsScalable {
-    fun applyScale(scale: Float)
+internal fun Context.px(dp: Int) = (resources.displayMetrics.density * dp).roundToInt()
+
+internal fun TextView.padType(sp: Int, weight: Int, ink: Int) {
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, PadTheme.size(context, sp.toFloat()))
+    typeface = PadTheme.font(context, weight)
+    setTextColor(ink)
+    includeFontPadding = false
 }
 
-/**
- * One row of the settings list: tinted glyph on the left, label with an optional subtitle, and a
- * trailing value, badge, switch or chevron.
- *
- * Unchanged in shape from the list this has always been. What is new is that its height is no
- * longer fixed at 56dp — it is a minimum that the text can push past — and that it can be
- * scaled. A fixed height cannot survive a large font scale: the text simply grows out of it.
- */
-class SettingsRowView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
-) : LinearLayout(context, attrs, defStyleAttr), SettingsScalable {
-
-    private lateinit var icon: ImageView
-    private lateinit var label: TextView
-    private lateinit var subtitle: TextView
-    private lateinit var value: TextView
-    private lateinit var badge: TextView
-    private lateinit var chevron: TextView
-
-    private var naturalIcon = 0
-    private var naturalIconPad = 0
-    private var naturalLabelText = 0f
-    private var naturalSubtitleText = 0f
-    private var naturalValueText = 0f
-    private var naturalBadgeText = 0f
-    private var naturalChevronText = 0f
-    private var naturalMinHeight = 0
-    private var naturalPadTop = 0
-    private var naturalPadBottom = 0
-
-    private var appliedScale = Float.NaN
-
-    override fun onFinishInflate() {
-        super.onFinishInflate()
-        icon = findViewById(R.id.rowIcon)
-        label = findViewById(R.id.rowLabel)
-        subtitle = findViewById(R.id.rowSubtitle)
-        value = findViewById(R.id.rowValue)
-        badge = findViewById(R.id.rowBadge)
-        chevron = findViewById(R.id.rowChevron)
-
-        naturalIcon = icon.layoutParams.height
-        naturalIconPad = icon.paddingTop
-        naturalLabelText = label.textSize
-        naturalSubtitleText = subtitle.textSize
-        naturalValueText = value.textSize
-        naturalBadgeText = badge.textSize
-        naturalChevronText = chevron.textSize
-        naturalMinHeight = minimumHeight
-        naturalPadTop = paddingTop
-        naturalPadBottom = paddingBottom
+internal fun Context.roundFill(fill: Int, top: Int, bottom: Int = top) =
+    GradientDrawable().apply {
+        val a = px(top).toFloat()
+        val b = px(bottom).toFloat()
+        cornerRadii = floatArrayOf(a, a, a, a, b, b, b, b)
+        setColor(fill)
     }
 
-    override fun applyScale(scale: Float) {
-        if (scale == appliedScale) return
-        appliedScale = scale
+internal fun View.silentAction(action: () -> Unit) {
+    isSoundEffectsEnabled = false
+    isHapticFeedbackEnabled = false
+    setOnClickListener { action() }
+}
 
-        val side = (naturalIcon * scale).roundToInt().coerceAtLeast(1)
-        icon.layoutParams = icon.layoutParams.apply {
-            width = side
-            height = side
+internal fun View.tapFill(fill: Int, ink: Int, top: Int, bottom: Int = top) {
+    val state = ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 46))
+    background = RippleDrawable(state, context.roundFill(fill, top, bottom), null)
+    isFocusable = true
+}
+
+class SettingsRowView(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs)
+class SettingsHeadingView(context: Context, attrs: AttributeSet) : AppCompatTextView(context, attrs)
+
+/** Keep the controller at its actual playing size during press-to-preview. */
+internal class PanelDialog(private val activity: Activity) :
+    Dialog(activity, R.style.Theme_PocketPad_Sheet) {
+    private val frame = FrameLayout(activity)
+
+    init {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val window = requireNotNull(window)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.setDimAmount(0f)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        // Pixels, not scaled pixels: the natural sizes were read after inflation, so the user's
-        // font scale is already in them and setting sp here would apply it a second time.
-        // The glyph is a vector inset from its tile, so the inset scales with the tile and the
-        // drawing inside keeps its proportions.
-        val pad = (naturalIconPad * scale).roundToInt()
-        icon.setPadding(pad, pad, pad, pad)
-        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalLabelText * scale)
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalSubtitleText * scale)
-        value.setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalValueText * scale)
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalBadgeText * scale)
-        chevron.setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalChevronText * scale)
-        minimumHeight = (naturalMinHeight * scale).roundToInt()
-        setPadding(
-            paddingLeft,
-            (naturalPadTop * scale).roundToInt(),
-            paddingRight,
-            (naturalPadBottom * scale).roundToInt(),
-        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val bars = WindowInsetsControllerCompat(window, window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        frame.silentAction { cancel() }
+        frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        setContentView(frame)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val edge = maxOf(safe.left, safe.right)
+            view.setPadding(edge, safe.top, edge, safe.bottom)
+            insets
+        }
     }
-}
 
-/**
- * A section heading — Connection, Controller, Appearance, System — which shrinks with the rows
- * so the proportions of the list stay the same as it is squeezed.
- */
-class SettingsHeadingView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = android.R.attr.textViewStyle,
-) : AppCompatTextView(context, attrs, defStyleAttr), SettingsScalable {
-
-    private val naturalText = textSize
-    private val naturalPadTop = paddingTop
-    private val naturalPadBottom = paddingBottom
-    private var appliedScale = Float.NaN
-
-    override fun applyScale(scale: Float) {
-        if (scale == appliedScale) return
-        appliedScale = scale
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, naturalText * scale)
-        setPadding(
-            paddingLeft,
-            (naturalPadTop * scale).roundToInt(),
-            paddingRight,
-            (naturalPadBottom * scale).roundToInt(),
+    fun display(panel: View, maxWidth: Int, maxHeight: Int, color: Int) {
+        frame.removeAllViews()
+        frame.alpha = 1f
+        frame.setBackgroundColor(color)
+        panel.isHapticFeedbackEnabled = false
+        panel.isSoundEffectsEnabled = false
+        panel.isClickable = true
+        panel.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val params = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER
         )
+        val container = object : FrameLayout(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                fun limit(spec: Int, requested: Int) = MeasureSpec.makeMeasureSpec(
+                    minOf(MeasureSpec.getSize(spec), requested), MeasureSpec.EXACTLY)
+                super.onMeasure(limit(widthMeasureSpec, maxWidth), limit(heightMeasureSpec, maxHeight))
+            }
+        }
+        container.addView(panel)
+        frame.addView(container, params.apply {
+            val margin = activity.px(8)
+            setMargins(margin, margin, margin, margin)
+        })
+    }
+
+    fun preview(active: Boolean) {
+        frame.alpha = if (active) 0f else 1f
     }
 }

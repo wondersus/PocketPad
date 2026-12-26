@@ -40,11 +40,20 @@ object HidReportRequests {
         type: Byte,
         reportId: Byte,
         bufferSize: Int,
-        inputReportType: Byte
+        inputReportType: Byte,
+        supportsKeyboard: Boolean = true,
+        gamepad: ByteArray? = null,
+        keyboard: ByteArray? = null
     ): HidRequestOutcome {
         if (!isInputType(type, inputReportType)) return HidRequestOutcome.UnsupportedType
-        val report = HidConstants.neutralReportFor(reportId.toInt() and 0xFF)
-            ?: return HidRequestOutcome.UnknownReportId
+        val report = when (reportId.toInt() and 0xFF) {
+            0, HidConstants.REPORT_ID -> gamepad ?: HidConstants.neutralGamepadReport()
+            HidConstants.REPORT_ID_KEYBOARD -> {
+                if (!supportsKeyboard) return HidRequestOutcome.UnknownReportId
+                keyboard ?: HidConstants.neutralKeyboardReport()
+            }
+            else -> return HidRequestOutcome.UnknownReportId
+        }
         val payload =
             if (bufferSize in 1 until report.size) report.copyOf(bufferSize) else report
         return HidRequestOutcome.Reply(payload)
@@ -56,9 +65,13 @@ object HidReportRequests {
      * request is acknowledged and anything else is refused rather than
      * silently accepted.
      */
-    fun setReport(type: Byte, reportId: Byte, inputReportType: Byte): HidRequestOutcome {
+    fun setReport(
+        type: Byte, reportId: Byte, inputReportType: Byte, supportsKeyboard: Boolean = true
+    ): HidRequestOutcome {
         if (!isInputType(type, inputReportType)) return HidRequestOutcome.UnsupportedType
-        if (HidConstants.neutralReportFor(reportId.toInt() and 0xFF) == null) {
+        if ((!supportsKeyboard && reportId.toInt() == HidConstants.REPORT_ID_KEYBOARD) ||
+            HidConstants.neutralReportFor(reportId.toInt() and 0xFF) == null
+        ) {
             return HidRequestOutcome.UnknownReportId
         }
         return HidRequestOutcome.Acknowledge

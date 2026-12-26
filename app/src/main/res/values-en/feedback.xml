@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">Language · 语言</string>
+    <string name="language_system">System default</string>
+    <string name="language_short">EN / 中</string>
+    <string name="haptics_medium">Medium</string>
+    <string name="feedback_scope">Only while using the pad</string>
+    <string name="haptics_strength">Vibration</string>
+    <string name="haptics_stops">Vibrate at stick and trigger limits</string>
+    <string name="haptics_note">Buttons give a short tap. Stick and trigger limits give a firmer bump.</string>
+    <string name="haptics_off_note">Hear clicks when pressing buttons, changing direction or rotating a stick.</string>
+    <string name="haptics_no_motor">No vibration motor is available on this device.</string>
+    <string name="haptics_system_off">Turn on touch feedback in system settings for button vibration.</string>
+    <string name="haptics_system_action">System settings</string>
+    <string name="haptics_system_missing">Open phone settings to enable touch vibration.</string>
+    <string name="ps3_no_interface">No PS3 controller interface found.</string>
+    <string name="ps3_open_failed">Could not open the PS3 controller.</string>
+    <string name="ps3_claim_failed">The PS3 controller interface is busy.</string>
+    <string name="ps3_no_input">No input channel found for the PS3 controller.</string>
+    <string name="ps3_ready">PS3 controller connected.</string>
+    <string name="ps3_wake_failed">PS3 controller did not wake up. Unplug it and reconnect.</string>
+    <string name="ps3_dropped">PS3 controller disconnected.</string>
+    <string name="ps3_no_permission">USB access to the PS3 controller was denied.</string>
+    <string name="click_volume">Clicks</string>
+    <string name="click_soft">Soft</string>
+    <string name="click_normal">Normal</string>
+    <string name="click_loud">Loud</string>
+    <string name="feedback_disabled">Controller sound and vibration are off.</string>
+</resources>

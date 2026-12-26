@@ -47,6 +47,27 @@ object HidConstants {
     // Hat switch values (0 = up, clockwise), 8 = released/neutral.
     const val HAT_NEUTRAL = 8
 
+    /** Standalone gamepad. Same 9-byte payload length as the composite profile. */
+    val PC_DESCRIPTOR: ByteArray = byteArrayOf(
+        0x05, 0x01, 0x09, 0x05, 0xA1.toByte(), 0x01,  // Generic Desktop / Game Pad
+        0x85.toByte(), REPORT_ID.toByte(),
+        0x05, 0x09, 0x19, 0x01, 0x29, 0x0D,           // 13 real buttons
+        0x15, 0x00, 0x25, 0x01, 0x75, 0x01,
+        0x95.toByte(), 0x0D, 0x81.toByte(), 0x02,
+        0x95.toByte(), 0x03, 0x81.toByte(), 0x03,     // 3 constant bits
+        0x05, 0x01, 0x09, 0x39, 0x25, 0x07,           // 8-way hat, neutral = 8
+        0x46, 0x3B, 0x01, 0x65, 0x14,
+        0x75, 0x04, 0x95.toByte(), 0x01, 0x81.toByte(), 0x42,
+        0x81.toByte(), 0x03,                         // 4 constant bits
+        0x45, 0x00, 0x65, 0x00,                      // Clear hat degrees and range
+        0x09, 0x30, 0x09, 0x31,                      // X, Y
+        0x09, 0x33, 0x09, 0x34,                      // Rx, Ry
+        0x09, 0x32, 0x09, 0x35,                      // Z, Rz
+        0x26, 0xFF.toByte(), 0x00, 0x75, 0x08,
+        0x95.toByte(), 0x06, 0x81.toByte(), 0x02,
+        0xC0.toByte()
+    )
+
     val REPORT_DESCRIPTOR: ByteArray = byteArrayOf(
         0x05.toByte(), 0x01.toByte(),                 // Usage Page (Generic Desktop)
         0x09.toByte(), 0x05.toByte(),                 // Usage (Game Pad)

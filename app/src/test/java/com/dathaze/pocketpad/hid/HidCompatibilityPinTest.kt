@@ -65,9 +65,9 @@ class HidCompatibilityPinTest {
         assertEquals(0x02.toByte(), HostType.FIRE_TV.subclass)
     }
 
-    /** Only the subclass differs between modes — the SDP record is otherwise identical. */
+    /** Only the subclass differs between the two original composite modes. */
     @Test
-    fun theHostTypeChangesOnlyTheSubclassByte() {
+    fun theLegacyModesKeepTheOriginalDescriptorAndIdentity() {
         val source = readSource("hid/HidGamepadManager.kt")
         val sdp = source.substringAfter("BluetoothHidDeviceAppSdpSettings(")
             .substringBefore(")")
@@ -75,9 +75,10 @@ class HidCompatibilityPinTest {
             sdp.contains("\"PocketPad Controller\""))
         assertTrue(sdp.contains("\"Wireless Controller\""))
         assertTrue(sdp.contains("\"PocketPad\""))
-        assertTrue("the descriptor must not vary by host type",
-            sdp.contains("HidConstants.REPORT_DESCRIPTOR"))
-        assertTrue("only the subclass comes from the host type",
+        assertTrue(sdp.contains("hostType.descriptor"))
+        assertTrue(HidConstants.REPORT_DESCRIPTOR.contentEquals(HostType.TV_PC.descriptor))
+        assertTrue(HidConstants.REPORT_DESCRIPTOR.contentEquals(HostType.FIRE_TV.descriptor))
+        assertTrue("the subclass comes from the host type",
             sdp.contains("hostType.subclass"))
     }
 

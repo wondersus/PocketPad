@@ -12,18 +12,19 @@ import org.junit.Test
  * the thing most worth guarding is not behaviour but *completeness*: a redesign that quietly
  * loses "Make phone discoverable" would look perfectly fine and leave a user unable to pair.
  *
- * Behavioural guarantees in this project are tested by running code — see `ReportQueueTest`
- * and `ControlGeometryTest`. The sizing that keeps the list on one screen is arithmetic and is
- * tested that way, in `SettingsColumnsTest`. This one answers "is every action still wired up,
- * and can the text still be read?".
+ * SettingsColumnsTest covers panel sizing. SettingsAppearanceTest covers the palette and font.
  */
 class SettingsSheetCompletenessTest {
 
     private fun read(relative: String) = TestSources.read(relative)
 
     private val sheet by lazy { read("java/com/dathaze/pocketpad/ui/SettingsSheet.kt") }
+    private val appearance by lazy { read("java/com/dathaze/pocketpad/ui/AppearancePanel.kt") }
+    private val theme by lazy { read("java/com/dathaze/pocketpad/ui/PadTheme.kt") }
     private val activity by lazy { read("java/com/dathaze/pocketpad/MainActivity.kt") }
-    private val strings by lazy { read("res/values/strings.xml") }
+    private val strings by lazy {
+        listOf("strings", "appearance", "tuning", "feedback").joinToString("\n") { read("res/values/$it.xml") }
+    }
     private val rowLayout by lazy { read("res/layout/row_settings.xml") }
 
     /** Every action the AlertDialog list used to offer, and what it called. */
@@ -36,7 +37,10 @@ class SettingsSheetCompletenessTest {
         "action_haptics" to "showHapticsPicker",
         "action_bt_settings" to "ACTION_BLUETOOTH_SETTINGS",
         "action_disconnect" to "disconnect",
-        "action_check_updates" to "checkForUpdates",
+        "action_check_updates" to "showAbout",
+        "action_tuning" to "showTuning",
+        "action_pair_host" to "onPairWithHost",
+        "action_host_type" to "onChooseHostType",
         "action_help" to "showHelp",
     )
 
@@ -45,7 +49,7 @@ class SettingsSheetCompletenessTest {
         originalActions.keys.forEach { key ->
             assertTrue(
                 "the sheet no longer offers R.string.$key",
-                sheet.contains("R.string.$key") || key == "action_bt_settings"
+                sheet.contains("R.string.$key")
             )
         }
     }
@@ -90,11 +94,11 @@ class SettingsSheetCompletenessTest {
         val declared = Regex("""fun (on[A-Z]\w*)\(""").findAll(sheet).map { it.groupValues[1] }.toSet()
         val expected = setOf(
             "onConnectToPaired", "onMakeDiscoverable", "onPairWithHost", "onChooseHostType",
-            "onDisconnect",
+            "onDisconnect", "onOpenTuning",
             // onToggleTvMenuKeys became onChooseKeyboardMode when the row gained a third
             // option; the row is still there and still reached, it just picks instead of flips.
             "onChooseStyle", "onMoveButtons", "onChooseVibration", "onChooseKeyboardMode",
-            "onBackgroundPicture",
+            "onBackgroundPicture", "onAppearanceChanged", "onPhotoDim",
             "onCheckForUpdates", "onBluetoothSettings", "onHelp",
         )
         expected.forEach { assertTrue("Host is missing $it", it in declared) }
@@ -121,8 +125,19 @@ class SettingsSheetCompletenessTest {
 
     @Test
     fun everyStringTheSheetReferencesExists() {
-        Regex("""R\.string\.(\w+)""").findAll(sheet).map { it.groupValues[1] }.distinct()
+        Regex("""R\.string\.(\w+)""").findAll("$sheet\n$appearance\n$theme").map { it.groupValues[1] }.distinct()
             .forEach { assertTrue("missing string resource: $it", strings.contains("\"$it\"")) }
+    }
+
+    @Test
+    fun stylePageConnectsTheBundledFontAndAppearanceControls() {
+        assertTrue(theme.contains("R.font.google_sans"))
+        assertTrue(sheet.contains("AppearancePanel("))
+        assertTrue(appearance.contains("SettingsColumns.swatches("))
+        assertTrue(appearance.contains("PadTheme.setTone("))
+        assertTrue(appearance.contains("PadTheme.setBackdrop("))
+        assertTrue(sheet.contains("host.onAppearanceChanged()"))
+        assertTrue(sheet.contains("host::onPhotoDim"))
     }
 
     /**
@@ -145,18 +160,8 @@ class SettingsSheetCompletenessTest {
         )
     }
 
-    // ---- fitting on one screen --------------------------------------------------------------
-
-    /**
-     * No word may ever be broken in half.
-     *
-     * A `TextView` splits a word when it is trying to wrap and the word is wider than the line,
-     * which is how "Discoverable" became "Discovera / ble". One line cannot wrap, so it cannot
-     * break; a label too long for its space loses its tail to an ellipsis instead. Every piece
-     * of text in a row has to be pinned to one line for that to hold.
-     */
     @Test
-    fun noTextInARowCanWrapAndThereforeNoneCanBreakMidWord() {
+    fun rowLabelsAllowMoreLinesAndStackTheirValuesOnCompactScreens() {
         val blocks = Regex("""<TextView\b[^>]*>""", RegexOption.DOT_MATCHES_ALL)
             .findAll(rowLayout)
             .map { it.value }
@@ -164,18 +169,21 @@ class SettingsSheetCompletenessTest {
             .toList()
         assertTrue("no row text views found — has the layout moved?", blocks.size >= 4)
 
-        blocks.forEach { block ->
-            val id = Regex("""@\+id/(\w+)""").find(block)?.groupValues?.get(1) ?: "?"
-            assertTrue("$id is not pinned to one line", block.contains("""maxLines="1""""))
-        }
         listOf("rowLabel", "rowSubtitle").forEach { id ->
             val block = blocks.first { it.contains("@+id/$id") }
+            assertTrue("$id must grow with its text", block.contains("""layout_height="wrap_content""""))
             assertTrue("$id must ellipsize rather than clip", block.contains("""ellipsize="end""""))
             assertTrue(
                 "$id must not let the layout divide a word",
                 block.contains("""hyphenationFrequency="none"""")
             )
         }
+        val label = sheet.substringAfter("R.id.rowLabel").substringBefore("R.id.rowSubtitle")
+        assertTrue(label.contains("if (compact) maxLines = 3"))
+        assertTrue(label.contains("if (compact) value else null"))
+        val subtitle = sheet.substringAfter("R.id.rowSubtitle").substringBefore("R.id.rowValue")
+        assertTrue(subtitle.contains("maxLines = 3"))
+        assertTrue(subtitle.contains("value != null && !compact"))
     }
 
     /**

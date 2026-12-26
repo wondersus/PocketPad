@@ -537,4 +537,32 @@ class ReportQueueTest {
         assertTrue(q.isEmpty)
         assertArrayEquals(null, q.peek())
     }
+
+    @Test
+    fun lateAcknowledgementOfAnAnalogSampleDoesNotSwallowRecentering() {
+        val q = ReportQueue()
+        val state = GamepadState().apply { lx = 255; lt = 200 }
+        q.offer(state.toReport())
+        val inFlight = requireNotNull(q.peek())
+        state.reset()
+        q.offer(state.toReport())
+        assertFalse(q.complete(inFlight, true))
+        assertArrayEquals(state.toReport(), q.peek())
+        assertFalse(q.complete(requireNotNull(q.peek()), true))
+        assertTrue(q.isEmpty)
+    }
+
+    @Test
+    fun inFlightPressIsPreservedUntilAcknowledgedEvenAfterFingerLifts() {
+        val q = ReportQueue()
+        val state = GamepadState().apply { setButton(HidConstants.BTN_CROSS, true) }
+        q.offer(state.toReport())
+        val inFlight = requireNotNull(q.peek())
+        state.reset()
+        q.offer(state.toReport())
+        assertTrue(q.complete(inFlight, false))
+        assertEquals(2, q.size)
+        assertFalse(q.complete(inFlight, true))
+        assertArrayEquals(state.toReport(), q.peek())
+    }
 }

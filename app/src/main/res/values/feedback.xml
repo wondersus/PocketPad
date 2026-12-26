@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_title">语言 · Language</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_short">中 / EN</string>
+    <string name="haptics_medium">中</string>
+    <string name="feedback_scope">仅在操作手柄时生效</string>
+    <string name="haptics_strength">振动</string>
+    <string name="haptics_stops">摇杆和扳机到底时振动</string>
+    <string name="haptics_note">按键轻振，摇杆和扳机到底时有碰撞感。</string>
+    <string name="haptics_off_note">按键、换向和转动摇杆时会有咔嗒声。</string>
+    <string name="haptics_no_motor">这部手机没有可用的振动马达。</string>
+    <string name="haptics_system_off">如需按键振动，请在系统设置中开启触摸反馈。</string>
+    <string name="haptics_system_action">系统设置</string>
+    <string name="haptics_system_missing">请在手机设置里打开触摸振动。</string>
+    <string name="ps3_no_interface">未找到 PS3 手柄接口</string>
+    <string name="ps3_open_failed">无法打开 PS3 手柄</string>
+    <string name="ps3_claim_failed">无法占用 PS3 手柄接口</string>
+    <string name="ps3_no_input">未找到 PS3 手柄的输入通道</string>
+    <string name="ps3_ready">已连接 PS3 手柄</string>
+    <string name="ps3_wake_failed">已连接 PS3 手柄，但启动失败，请重新插拔</string>
+    <string name="ps3_dropped">PS3 手柄已断开</string>
+    <string name="ps3_no_permission">未获得 PS3 手柄的 USB 权限</string>
+    <string name="click_volume">音效</string>
+    <string name="click_soft">轻柔</string>
+    <string name="click_normal">标准</string>
+    <string name="click_loud">响亮</string>
+    <string name="feedback_disabled">手柄音效和振动均已关闭。</string>
+</resources>

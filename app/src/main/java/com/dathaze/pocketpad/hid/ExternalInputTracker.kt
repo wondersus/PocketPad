@@ -89,8 +89,12 @@ class ExternalInputTracker {
         return sources.remove(id) != null
     }
 
-    fun clear() {
+    fun releaseHeld() {
         sources.clear()
+    }
+
+    fun clear() {
+        releaseHeld()
         detached.clear()
     }
 

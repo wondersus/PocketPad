@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pp_background">#FF101118</color>
-    <color name="pp_surface">#FF1C1E2A</color>
-    <color name="pp_outline">#FF3A3D52</color>
-    <color name="pp_control">#FF262939</color>
-    <color name="pp_control_pressed">#FF4A517A</color>
-    <color name="pp_text">#FFE8E9F0</color>
-    <color name="pp_text_dim">#FF8A8FA8</color>
-    <color name="pp_accent">#FF6C79FF</color>
+    <color name="pp_background">#FF0C111B</color>
+    <color name="pp_surface">#FF151E2D</color>
+    <color name="pp_outline">#FF354458</color>
+    <color name="pp_control">#FF233145</color>
+    <color name="pp_control_pressed">#FF3A5272</color>
+    <color name="pp_text">#FFF1F5FD</color>
+    <color name="pp_text_dim">#FFADBBD1</color>
+    <color name="pp_accent">#FF71D7FA</color>
     <color name="pp_triangle">#FF2ECC71</color>
     <color name="pp_circle">#FFE74C3C</color>
     <color name="pp_cross">#FF3498DB</color>
@@ -15,10 +15,10 @@
     <color name="ic_launcher_background">#FF1A1B2E</color>
 
     <!-- Settings sheet -->
-    <color name="pp_row_pressed">#FF2A2E42</color>
-    <color name="pp_connected">#FF39E58C</color>
-    <color name="pp_idle">#FF8A8FA8</color>
-    <color name="pp_danger">#FFFF6B6B</color>
+    <color name="pp_row_pressed">#FF293951</color>
+    <color name="pp_connected">#FF5BE5AA</color>
+    <color name="pp_idle">#FF98ABC4</color>
+    <color name="pp_danger">#FFFF8187</color>
     <!-- Action teal, shared with the update banner so an update reads the same everywhere. -->
     <color name="pp_teal">#FF00A89E</color>
     <color name="pp_teal_pressed">#FF00857E</color>

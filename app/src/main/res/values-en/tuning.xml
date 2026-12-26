@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pad_channel">Bluetooth gamepad</string>
+    <string name="pad_running">PocketPad is running</string>
+    <string name="pad_running_detail">Tap to return to your gamepad. PocketPad stops after a while if no device is connected in the background.</string>
+    <string name="background_denied">Android blocked background access. Keep the gamepad screen open.</string>
+    <string name="version_details">PocketPad 2.13.0 · Local build\n\nPocketPad uses standard Bluetooth gamepad mode by default. Games that only support Xbox input (XInput) may not recognize it.\n\nThis build installs separately and doesn’t check for updates. Based on PocketPad 2.10.0 by Dathaze20, under the MIT License.\n\nGoogle Sans is by the Google Sans Project Authors and licensed under the SIL Open Font License 1.1.</string>
+    <string name="tuning_back">Back to settings</string>
+    <string name="tab_left">Left stick</string>
+    <string name="tab_right">Right stick</string>
+    <string name="tab_triggers">Triggers</string>
+    <string name="tab_connect">General</string>
+    <string name="stick_hint">Larger dead zones reduce drift. A higher curve helps fine aiming.</string>
+    <string name="tuning_dead">Center dead zone</string>
+    <string name="tuning_gain">Sensitivity</string>
+    <string name="tuning_response">Response curve</string>
+    <string name="tuning_trigger_dead">Trigger dead zone</string>
+    <string name="tuning_race">Racing mode</string>
+    <string name="tuning_trigger_hint">Hold LT or RT and slide up to ease off. In racing mode, pull down to press harder. In the shooter layout, tap to fire.</string>
+    <string name="tuning_reconnect">Auto reconnect</string>
+    <string name="tuning_background">Background connection</string>
+    <string name="tuning_landscape">Prefer landscape</string>
+    <string name="tuning_screen">Keep screen on</string>
+    <string name="tuning_opacity">Control opacity</string>
+    <string name="tuning_percent">%1$d%%</string>
+    <string name="tuning_reset">Reset tab</string>
+    <string name="tuning_done">Done</string>
+    <string name="tuning_general_hint">Stay connected while locked. Unlock to use the pad. Battery saver may interrupt the link.</string>
+    <string name="tuning_saved">This tab is back to its default settings</string>
+    <string name="pad_device">Device</string>
+</resources>

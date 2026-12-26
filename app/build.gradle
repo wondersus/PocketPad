@@ -6,18 +6,15 @@ plugins {
 android {
     namespace 'com.dathaze.pocketpad'
     compileSdk 36
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
-        applicationId "com.dathaze.pocketpad"
+        applicationId "com.dathaze.pocketpad.local"
         minSdk 28            // BluetoothHidDevice API requires Android 9 (Pie)
         targetSdk 36
-        // Android decides what counts as an upgrade by versionCode alone, and it is set here
-        // by hand — it is NOT derived from versionName (2.3.0 was 17, not 20300). The in-app
-        // updater compares this number against the one CI reads back out of the published
-        // APK, so bumping it is what makes a build visible to phones that already have
-        // PocketPad. See README → Updating.
-        versionCode 27
-        versionName "2.10.0"
+        versionCode 30
+        versionName "2.13.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Release signing: set these four properties in ~/.gradle/gradle.properties
@@ -25,16 +22,6 @@ android {
     // Without them, release builds stay unsigned. See docs/PLAY_STORE_CHECKLIST.md
     def hasReleaseKeystore = project.hasProperty('POCKETPAD_STORE_FILE')
     signingConfigs {
-        // Stable, committed debug key so every CI build can update the
-        // previous install (a fresh random debug key would make Android
-        // reject the update). This key is for sideloaded test builds only —
-        // Play releases use the POCKETPAD_* release keystore below.
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
         if (hasReleaseKeystore) {
             release {
                 storeFile file(POCKETPAD_STORE_FILE)
@@ -47,7 +34,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            applicationIdSuffix ".debug"
         }
         release {
             minifyEnabled true
@@ -98,6 +85,9 @@ dependencies {
     // external-controller tracker, the per-style control mapping and the
     // updater's version, URL and download rules — none of which touch the
     // Android framework. Run with: ./gradlew test
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
     testImplementation 'junit:junit:4.13.2'
     // The real org.json, not the android.jar stub. Every method on the stub throws, so the
     // release-metadata parsing could otherwise only be tested on a device — which is exactly
