@@ -31,7 +31,7 @@ package com.dathaze.pocketpad.hid
  * them — there is no acknowledgement on the HID interrupt channel. Nothing here pretends
  * otherwise; the guarantee is ordering and bounded retry, no more.
  *
- * Not thread-safe. [HidGamepadManager] drives it from the main thread only.
+ * Accessed under the sender's queue lock.
  */
 class KeyboardReportQueue(
     private val capacity: Int = DEFAULT_CAPACITY,

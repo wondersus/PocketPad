@@ -80,17 +80,21 @@ class ControllerTouchTest {
 
     @Test fun portraitFaceButtonSlides() = exerciseSlides(420, 910)
 
-    private fun exerciseSlides(width: Int, height: Int) {
+    @Test fun landscapeBriefDirectionsAndFinalSlides() = exerciseSlides(910, 420, Check.BRIEF)
+
+    @Test fun portraitBriefDirectionsAndFinalSlides() = exerciseSlides(420, 910, Check.BRIEF)
+
+    private fun exerciseSlides(width: Int, height: Int, check: Check = Check.SLIDES) {
         val runner = InstrumentationRegistry.getInstrumentation()
         runner.runOnMainSync {
             val pad = ControllerView(runner.targetContext)
             val density = pad.resources.displayMetrics.density
             pad.layout(0, 0, (width * density).toInt(), (height * density).toInt())
-            testPad(pad, Check.SLIDES)
+            testPad(pad, check)
         }
     }
 
-    private enum class Check { MULTITOUCH, TRIGGERS, EDGES, SLIDES }
+    private enum class Check { MULTITOUCH, TRIGGERS, EDGES, SLIDES, BRIEF }
 
     private fun exercise(landscape: Boolean, check: Check = Check.MULTITOUCH) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -131,12 +135,14 @@ class ControllerTouchTest {
         val oldSound = pad.onClickSound
         val clicks = mutableListOf<PadClick>()
         val reports = mutableListOf<Int>()
+        val hats = mutableListOf<Int>()
         val levels = mutableListOf<Pair<Int, Int>>()
         var settingsOpened = false
         // Observe the real view without transmitting synthetic button presses to a paired host.
         pad.listener = object : ControllerView.Listener {
             override fun onTouchStateChanged() {
                 reports.add(pad.touchState.buttons)
+                if (check == Check.BRIEF) hats.add(pad.touchState.hat)
                 if (check == Check.EDGES) levels.add(pad.touchState.lt to pad.touchState.rt)
             }
             override fun onOpenSettings() { settingsOpened = true }
@@ -153,6 +159,7 @@ class ControllerTouchTest {
                 Check.TRIGGERS -> return testTriggers(pad, input) { reports.size }
                 Check.EDGES -> return testTriggerEdges(pad, input, levels)
                 Check.SLIDES -> return testSlides(pad, input, reports, clicks)
+                Check.BRIEF -> return testBriefInputs(pad, input, reports, hats, clicks)
                 Check.MULTITOUCH -> Unit
             }
             val left = input.onControl("lstick", 11)
@@ -243,6 +250,62 @@ class ControllerTouchTest {
             pad.onClickSound = oldSound
             pad.listener = oldListener
         }
+    }
+
+    private fun testBriefInputs(
+        pad: ControllerView, input: Fingers, reports: MutableList<Int>, hats: MutableList<Int>,
+        clicks: MutableList<PadClick>
+    ) {
+        val dpad = input.onControl("dpad", 12)
+        val a = input.onControl("fbottom", 19)
+        val b = input.onControl("fright", a.id)
+        val other = input.onControl("ftop", 4)
+        val cross = 1 shl HidConstants.BTN_CROSS
+        val circle = 1 shl HidConstants.BTN_CIRCLE
+        val triangle = 1 shl HidConstants.BTN_TRIANGLE
+        hats.clear()
+        input.down(dpad)
+        input.sweep(dpad.copy(x = dpad.x + .7f * dpad.radius), dpad)
+        input.lift(dpad)
+        assertEquals(listOf(2, HidConstants.HAT_NEUTRAL), hats)
+
+        reports.clear()
+        clicks.clear()
+        input.down(a)
+        input.liftAt(b)
+        assertEquals(listOf(cross, circle, 0), reports)
+        assertEquals(List(2) { PadClick.KEY }, clicks)
+
+        input.down(other)
+        reports.clear()
+        input.down(a)
+        input.liftAt(b)
+        assertEquals(listOf(triangle or cross, triangle or circle, triangle), reports)
+        input.lift(other)
+
+        val owner = b.copy(id = other.id)
+        input.down(owner)
+        input.down(a)
+        reports.clear()
+        clicks.clear()
+        input.liftAt(b)
+        assertEquals(listOf(circle), reports)
+        assertTrue(clicks.isEmpty())
+        input.lift(owner)
+
+        fun onlyA(lift: () -> Unit) {
+            reports.clear()
+            input.down(a)
+            lift()
+            assertEquals(listOf(cross, 0), reports)
+        }
+        onlyA { input.liftAt(a) }
+        onlyA { input.liftAt(b.copy(x = b.x + b.radius * 1.08f)) }
+        onlyA { input.cancelAt(b) }
+        if (Build.VERSION.SDK_INT >= 33) onlyA { input.liftAt(b, MotionEvent.FLAG_CANCELED) }
+        pad.tuning = pad.tuning.copy(slideButtons = false)
+        onlyA { input.liftAt(b) }
+        assertArrayEquals(GamepadState().toReport(), pad.touchState.toReport())
     }
 
     private fun testSlides(
@@ -546,16 +609,21 @@ class ControllerTouchTest {
             dispatch(MotionEvent.ACTION_MOVE)
         }
 
-        fun liftAt(point: Finger) {
+        fun liftAt(point: Finger, flags: Int = 0) {
             points[points.indexOfFirst { it.id == point.id }] = point
-            lift(point)
+            lift(point, flags)
         }
 
-        fun lift(point: Finger) {
+        fun lift(point: Finger, flags: Int = 0) {
             val index = points.indexOfFirst { it.id == point.id }
             require(index >= 0)
-            dispatch(if (points.size == 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP, index)
+            dispatch(if (points.size == 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP, index, flags = flags)
             points.removeAt(index)
+        }
+
+        fun cancelAt(point: Finger) {
+            points[points.indexOfFirst { it.id == point.id }] = point
+            cancel()
         }
 
         fun cancel() {
@@ -569,7 +637,7 @@ class ControllerTouchTest {
             points[0] = end
         }
 
-        private fun dispatch(action: Int, index: Int = 0, end: Finger? = null) {
+        private fun dispatch(action: Int, index: Int = 0, end: Finger? = null, flags: Int = 0) {
             val event = MotionEvent.obtain(
                 downTime, SystemClock.uptimeMillis(),
                 action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
@@ -584,7 +652,7 @@ class ControllerTouchTest {
                     pressure = 1f
                     size = 1f
                 } },
-                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, flags
             )
             try {
                 if (end != null) event.addBatch(event.eventTime + 2, end.x, end.y, 1f, 1f, 0)

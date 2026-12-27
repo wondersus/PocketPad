@@ -26,7 +26,7 @@ package com.dathaze.pocketpad.hid
  * samples into the pending frame — they just do not get their own attempt. When nothing is
  * outstanding, a report is sent immediately, so the common case keeps its latency.
  *
- * Not thread-safe; used from the main thread only.
+ * Accessed under the sender's queue lock.
  */
 class DrainPolicy {
 

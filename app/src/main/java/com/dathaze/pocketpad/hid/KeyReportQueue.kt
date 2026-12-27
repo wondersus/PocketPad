@@ -19,7 +19,7 @@ package com.dathaze.pocketpad.hid
  * believed to be holding a key, a release is queued in its place rather than leaving that key
  * stranded. Giving up never leaves a key held.
  *
- * Not thread-safe; used from the main thread only.
+ * Accessed under the sender's queue lock.
  */
 class KeyReportQueue(
     private val capacity: Int = DEFAULT_CAPACITY,

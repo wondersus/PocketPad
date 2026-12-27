@@ -72,8 +72,10 @@ class TvKeysUnchangedTest {
     @Test
     fun theSingleKeyQueueIsStillWhatTvKeysUses() {
         // KeyReportQueue was left alone on purpose; PC Keys got its own queue instead.
-        assertTrue(manager.contains("keyQueue.offer(key)"))
-        assertTrue(manager.contains("private val keyQueue = KeyReportQueue()"))
+        val sender = TestSources.read("java/com/dathaze/pocketpad/hid/HidSender.kt")
+        assertTrue(manager.contains("sender.offerKey(key)"))
+        assertTrue(sender.contains("keyQueue.offer(key)"))
+        assertTrue(sender.contains("private val keyQueue = KeyReportQueue()"))
     }
 
     // ------------------------------------------- the locked Bluetooth identity
@@ -122,8 +124,16 @@ class TvKeysUnchangedTest {
     fun bothKeyboardPathsUseTheSameReportId() {
         // PC Keys is the same collection on the same id. A new report id would need a descriptor
         // change, which would need a re-pair.
-        val sends = Regex("""sendReport\([^)]*REPORT_ID_KEYBOARD""").findAll(manager).count()
-        assertEquals("both keyboard paths should send on report id 2", 2, sends)
+        val sends = java.util.concurrent.LinkedBlockingQueue<Pair<Int, List<Byte>>>()
+        val tv = HidConstants.keyboardReport(HidConstants.KEY_ENTER)
+        val pc = HidConstants.keyboardReport(4).apply { this[3] = 5 }
+        HidSender({ id, data -> sends.add(id to data.toList()) }, { throw it }).use { link ->
+            link.offerKey(HidConstants.KEY_ENTER)
+            link.offerKeyboard(pc)
+            for (expected in listOf(tv, pc)) {
+                assertEquals(2 to expected.toList(), sends.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        }
     }
 
     @Test

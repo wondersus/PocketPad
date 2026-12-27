@@ -19,7 +19,6 @@ class KeyReportQueueTest {
     private val down = HidConstants.KEY_DOWN
     private val none = HidConstants.KEY_NONE
 
-    /** Stands in for the stack, draining the way `HidGamepadManager.drain()` does. */
     private class FakeLink {
         val delivered = mutableListOf<Byte>()
         var refuseEverything = false

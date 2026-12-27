@@ -14,8 +14,7 @@ import org.junit.Test
  * text and matched regexes against it. These drive the real [ReportQueue] through a stand-in for
  * the Bluetooth stack, including the cases where it refuses reports.
  *
- * [drain] is deliberately a line-for-line copy of the loop in `HidGamepadManager.drain()`, so
- * what is exercised here is the decision logic the app actually runs.
+ * [HidSenderTest] covers worker scheduling while these tests drive queue completion directly.
  */
 class ReportQueueTest {
 
@@ -39,15 +38,10 @@ class ReportQueueTest {
         }
     }
 
-    /** The same loop `HidGamepadManager.drain()` runs, minus the Android scheduling. */
     private fun drain(queue: ReportQueue, link: FakeLink) {
         while (true) {
             val frame = queue.peek() ?: return
-            if (link.send(frame)) {
-                queue.onSent()
-                continue
-            }
-            if (queue.onFailed() == ReportQueue.Outcome.RETRY) return
+            if (queue.complete(frame, link.send(frame))) return
         }
     }
 

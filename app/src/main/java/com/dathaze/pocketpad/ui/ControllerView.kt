@@ -568,6 +568,7 @@ class ControllerView @JvmOverloads constructor(
         override fun onMove(x: Float, y: Float) = update(x, y, first = false)
 
         override fun onUp() {
+            if (touchState.hat == HidConstants.HAT_NEUTRAL) return
             touchState.hat = HidConstants.HAT_NEUTRAL
             notifyChanged()
         }
@@ -1588,8 +1589,10 @@ class ControllerView @JvmOverloads constructor(
     private val trackingTriggers get() = btnL2.pointerId >= 0 || btnR2.pointerId >= 0
 
     private fun captureHistory(event: MotionEvent) {
+        if (event.historySize == 0) return
         val triggers = trackingTriggers
-        if (!triggers && contacts.slideCount == 0) return
+        val hatIndex = if (dpad.pointerId >= 0) event.findPointerIndex(dpad.pointerId) else -1
+        if (!triggers && contacts.slideCount == 0 && hatIndex < 0) return
         // Keep turning points and button edges. Replaying every axis sample adds work
         // to the sender and would move the shooter camera twice.
         for (sample in 0 until event.historySize) {
@@ -1597,6 +1600,9 @@ class ControllerView @JvmOverloads constructor(
             if (triggers) {
                 btnL2.sampleTrigger(event, sample)
                 btnR2.sampleTrigger(event, sample)
+            }
+            if (hatIndex >= 0) {
+                dpad.onMove(event.getHistoricalX(hatIndex, sample), event.getHistoricalY(hatIndex, sample))
             }
             if (contacts.slideCount > 0) {
                 contacts.update(event::findPointerIndex, { event.getHistoricalX(it, sample) },
@@ -1606,11 +1612,21 @@ class ControllerView @JvmOverloads constructor(
         }
     }
 
-    private fun sampleTriggers(event: MotionEvent) {
-        if (!trackingTriggers) return
+    private fun samplePointerChange(event: MotionEvent, lifting: Boolean) {
+        val checkSlide = lifting && contacts.slideCount > 0
+        if (!trackingTriggers && !checkSlide) return
         beginBatch()
-        btnL2.sampleTrigger(event, -1)
-        btnR2.sampleTrigger(event, -1)
+        if (trackingTriggers) {
+            btnL2.sampleTrigger(event, -1)
+            btnR2.sampleTrigger(event, -1)
+        }
+        if (checkSlide) {
+            val i = event.actionIndex
+            contacts.finishSlide(event.getPointerId(i), event.getX(i), event.getY(i)) { current, x, y ->
+                // The last coordinate can be the only sample on a new key. Ignore near misses on lift.
+                faceAt(current, x, y)?.takeIf { hypot(x - it.cx, y - it.cy) <= it.radius }
+            }
+        }
         endBatch()
     }
 
@@ -1634,7 +1650,7 @@ class ControllerView @JvmOverloads constructor(
                         requestUnbufferedDispatch(event)
                     }
                 }
-                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) sampleTriggers(event)
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) samplePointerChange(event, lifting = false)
                 val index = event.actionIndex
                 contacts.down(
                     event.getPointerId(index), event.getX(index), event.getY(index),
@@ -1653,9 +1669,9 @@ class ControllerView @JvmOverloads constructor(
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 val cancelled = android.os.Build.VERSION.SDK_INT >= 33 &&
                     event.flags and MotionEvent.FLAG_CANCELED != 0
-                if (!cancelled && trackingTriggers) {
+                if (!cancelled) {
                     captureHistory(event)
-                    sampleTriggers(event)
+                    samplePointerChange(event, lifting = true)
                 }
                 contacts.up(event.getPointerId(event.actionIndex), cancelled)
                 if (event.actionMasked == MotionEvent.ACTION_UP) cancelTouches()

@@ -61,7 +61,7 @@ package com.dathaze.pocketpad.hid
  * frames are superseded and can be abandoned cheaply, but the last one is the state the host will
  * be left believing.
  *
- * Not thread-safe. Call it from one thread — [HidGamepadManager] uses the main thread.
+ * Not thread-safe. The owner serializes queue operations, including completion.
  */
 class ReportQueue(
     private val capacity: Int = DEFAULT_CAPACITY,

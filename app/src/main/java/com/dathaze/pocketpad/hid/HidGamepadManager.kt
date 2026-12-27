@@ -17,9 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.IntentCompat
-import java.util.concurrent.Executors
 
-/** The main thread owns connection state, callbacks, retry timers and all three queues. */
+/** Connection state lives on the main thread. Each active link owns a [HidSender]. */
 @SuppressLint("MissingPermission")
 class HidGamepadManager(private val context: Context, private val listener: Listener) {
 
@@ -612,116 +611,48 @@ class HidGamepadManager(private val context: Context, private val listener: List
         if (hostType.supportsKeyboard) delivery?.releaseAllKeys()
     }
 
-    /**
-     * One in-flight Binder call per link. The main thread can keep receiving input while the
-     * stack is busy. Sticks coalesce in the queue rather than backing up on an executor.
-     */
     private inner class Delivery(
-        private val proxy: BluetoothHidDevice,
+        proxy: BluetoothHidDevice,
         val device: BluetoothDevice
     ) {
-        private val queue = ReportQueue()
-        private val keyQueue = KeyReportQueue()
-        private val keyboardQueue = KeyboardReportQueue()
-        private val policy = DrainPolicy()
-        private val sender = Executors.newSingleThreadExecutor()
-        private var busy = false
         val gamepad = HidConstants.neutralGamepadReport()
         val keyboard = HidConstants.neutralKeyboardReport()
-        private val retry = Runnable {
-            policy.onRetryFired()
-            drain()
-        }
+        private val sender = HidSender(
+            transmit = { id, report -> proxy.sendReport(device, id, report) },
+            failure = { error ->
+                mainHandler.post {
+                    if (delivery !== this) return@post
+                    if (error is SecurityException) permissionLost()
+                    else {
+                        closeProfile()
+                        registrationFailed(HidStatus.PROFILE_UNAVAILABLE)
+                    }
+                }
+            }
+        )
 
         fun send(state: GamepadState) {
             hostType.writeReport(state, gamepad)
-            queue.offer(gamepad)
-            drain()
+            sender.offerGamepad(gamepad)
         }
 
         fun sendKey(key: Byte) {
             keyboard.fill(0)
             keyboard[2] = key
-            keyQueue.offer(key)
-            drain()
+            sender.offerKey(key)
         }
 
         fun sendKeyReport(report: ByteArray) {
             report.copyInto(keyboard)
-            keyboardQueue.offer(report)
-            drain()
+            sender.offerKeyboard(keyboard)
         }
 
         fun releaseAllKeys() {
             keyboard.fill(0)
-            keyQueue.offer(HidConstants.KEY_NONE)
-            keyboardQueue.offer(keyboard)
-            drain()
+            sender.releaseKeys(keyboard)
         }
 
-        private fun drain() {
-            if (busy || !policy.mayDrainNow() || delivery !== this) return
-            val frame = queue.peek()
-            val key = keyQueue.peek()
-            val keys = keyboardQueue.peek()
-            if (frame == null && key == null && keys == null) return
-            busy = true
-            sender.execute {
-                val sent = try {
-                    when {
-                        frame != null -> proxy.sendReport(device, HidConstants.REPORT_ID, frame)
-                        key != null -> proxy.sendReport(
-                            device, HidConstants.REPORT_ID_KEYBOARD, HidConstants.keyboardReport(key)
-                        )
-                        else -> proxy.sendReport(device, HidConstants.REPORT_ID_KEYBOARD, keys!!)
-                    }
-                } catch (_: SecurityException) {
-                    mainHandler.post { if (delivery === this) permissionLost() }
-                    return@execute
-                } catch (_: IllegalStateException) {
-                    // A profile proxy can be invalidated while its Binder call is in flight.
-                    mainHandler.post {
-                        if (delivery === this) {
-                            closeProfile()
-                            registrationFailed(HidStatus.PROFILE_UNAVAILABLE)
-                        }
-                    }
-                    return@execute
-                }
-                mainHandler.post {
-                    if (delivery !== this) return@post
-                    busy = false
-                    // A newer analog value can replace an in-flight snapshot. Never dequeue it
-                    // based on the old snapshot's acknowledgement.
-                    val backoff = when {
-                        frame != null -> {
-                            queue.complete(frame, sent)
-                        }
-                        key != null -> {
-                            if (keyQueue.peek() != key) !sent
-                            else if (sent) { keyQueue.onSent(); false }
-                            else keyQueue.onFailed() == KeyReportQueue.Outcome.RETRY
-                        }
-                        else -> {
-                            if (keyboardQueue.peek() !== keys) !sent
-                            else if (sent) { keyboardQueue.onSent(); false }
-                            else keyboardQueue.onFailed() == KeyboardReportQueue.Outcome.RETRY
-                        }
-                    }
-                    if (backoff && policy.onRetryNeeded()) mainHandler.postDelayed(retry, RETRY_DELAY_MS)
-                    else drain()
-                }
-            }
-        }
-
-        fun close() {
-            mainHandler.removeCallbacks(retry)
-            sender.shutdownNow()
-            queue.reset()
-            keyQueue.reset()
-            keyboardQueue.reset()
-            policy.reset()
-        }
+        fun close() = sender.close()
     }
 
     private fun safeName(device: BluetoothDevice): String =
@@ -736,7 +667,6 @@ class HidGamepadManager(private val context: Context, private val listener: List
         const val PROFILE_TIMEOUT_MS = 8_000L
         const val CONNECTION_TIMEOUT_MS = 12_000L
         const val MAX_REREGISTER_ATTEMPTS = 4
-        const val RETRY_DELAY_MS = 6L
         const val REQUEST_CUSTOM_QOS = false
     }
 }

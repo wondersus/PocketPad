@@ -94,6 +94,15 @@ internal class TouchContacts {
         }
     }
 
+    inline fun finishSlide(id: Int, x: Float, y: Float, pickSlide: (Target?, Float, Float) -> Target?) {
+        if (id !in sliding.indices || !sliding[id]) return
+        val target = held[id]
+        val next = pickSlide(target, x, y) ?: return
+        if (next === target || next.pointerId != -1) return
+        release(id, cancelled = false)
+        press(id, next, x, y)
+    }
+
     fun up(id: Int, cancelled: Boolean = false) {
         if (id !in held.indices || held[id] == null && !sliding[id]) return
         if (sliding[id]) slideCount--

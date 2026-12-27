@@ -23,7 +23,6 @@ class KeyboardReportQueueTest {
     private val a = report(PcKeyMap.KEY_A)
     private val za = report(PcKeyMap.KEY_Z, PcKeyMap.KEY_A)
 
-    /** Stands in for the stack, draining the way `HidGamepadManager.drain()` does. */
     private class FakeLink {
         val delivered = mutableListOf<ByteArray>()
         var refuseEverything = false
@@ -240,7 +239,7 @@ class KeyboardReportQueueTest {
 
     @Test
     fun disconnectingWhileKeysAreHeldClearsEverythingPending() {
-        // `HidGamepadManager.resetDelivery()` calls this when the link drops. Stale presses must
+        // `HidSender.close()` calls this when the link drops. Stale presses must
         // not outlive the connection and arrive at whatever connects next.
         val q = KeyboardReportQueue(); val link = FakeLink()
         q.offer(za); drain(q, link)
