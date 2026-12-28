@@ -164,6 +164,9 @@ class ReportQueue(
     /** The frame to send next, or null when there is nothing pending. */
     fun peek(): ByteArray? = frames.firstOrNull()
 
+    /** Borrow the accepted snapshot only when no newer input is waiting. */
+    internal fun idleReport(): ByteArray? = if (isEmpty) lastAccepted else null
+
     /**
      * The newest pending frame — the one that describes the controller as it is right now.
      *

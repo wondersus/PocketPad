@@ -6,13 +6,15 @@
 
 **[下载稳定版 · 2.13.0](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk)**　｜　[安装与配对](docs/INSTALL.md)　｜　[试听手柄音效](https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0-clicks.wav)　｜　[发行说明](https://github.com/wondersus/PocketPad/releases/tag/v2.13.0)
 
-**[2.18.1 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.18.1)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.1/PocketPad-2.18.1.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.18.1/PocketPad-USB-2.18.1-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
+**[2.18.2 预发布版](https://github.com/wondersus/PocketPad/releases/tag/v2.18.2)**　·　[下载新版 APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-2.18.2.apk)　·　[Windows x64 接收器](https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-USB-2.18.2-Windows-x64.zip)　·　[有线连接指南](wired/README.md)
 
 ![PocketPad 横屏实机截图。两根摇杆错位排列，左右肩键位于顶部，右侧是彩色 ABXY 按键。](docs/screenshots/rotate-pad-zh.png)
 
-> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.18.1 是本分支的版本号。安装包使用独立签名，可与原版共存。
+> **这是 wondersus 维护的独立分支。** 基于 [Dathaze20 的 PocketPad 2.10.0](https://github.com/Dathaze20/PocketPad/tree/ea58a160fd25a83b40d2ed605568e90c37d38963) 开发。2.11.0 到 2.18.2 是本分支的版本号。安装包使用独立签名，可与原版共存。
 
-## 2.18.1 预览
+## 2.18.2 预览
+
+**减少停手后的蓝牙延迟。** 手柄界面在前台时，短暂停顿期间会补发当前手柄状态，减少下一次输入等待蓝牙唤醒的时间。打开设置或切到后台就会停止补发。前台闲置时可能多耗一点电。
 
 **蓝牙发送减少等待。** 旧版每发一次按键，都要等界面处理完返回结果才能继续。现在独立的发送线程按顺序处理按下、松开和重试。快速移动摇杆时，键盘映射也有机会及时发出松键。蓝牙设备类型和按键编号不变，正常升级无需重新配对。
 
@@ -49,10 +51,10 @@
 
 <p align="center">
   <img src="docs/screenshots/portrait-trigger.png" width="202" alt="纯黑主题的竖屏手柄，右扳机拉到约一半">
-  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.18.1/PocketPad-2.18.1.apk"><img src="docs/qr/v2.18.1/PocketPad-2.18.1.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.18.1 安卓安装包"></a>
+  <a href="https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-2.18.2.apk"><img src="docs/qr/v2.18.2/PocketPad-2.18.2.apk-QR.png" width="196" alt="扫码下载 PocketPad 2.18.2 安卓安装包"></a>
 </p>
 
-[安卓安装包二维码](docs/qr/v2.18.1/PocketPad-2.18.1.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.18.1/PocketPad-USB-2.18.1-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.18.1/PocketPad-2.18.1-Release-QR.png) · [源码二维码](docs/qr/v2.18.1/PocketPad-2.18.1-Source-QR.png)
+[安卓安装包二维码](docs/qr/v2.18.2/PocketPad-2.18.2.apk-QR.png) · [Windows 接收器二维码](docs/qr/v2.18.2/PocketPad-USB-2.18.2-Windows-x64.zip-QR.png) · [发行页二维码](docs/qr/v2.18.2/PocketPad-2.18.2-Release-QR.png) · [源码二维码](docs/qr/v2.18.2/PocketPad-2.18.2-Source-QR.png)
 
 ## 纯黑主题与有线连接
 
@@ -118,8 +120,11 @@
 | 2.17.0 预览 | 加入 ABXY 滑动输入开关，滑入新键、按下十字键和换方向时提供短振。 |
 | 2.18.0 预览 | 优化 LT / RT 回推、快速轻拉和双指操作，减少摇杆和十字键抖动。 |
 | 2.18.1 预览 | 蓝牙发送不再逐条等待界面，修复快速划十字键和抬手换键时的漏输入。 |
+| 2.18.2 预览 | 短暂停手后继续操作，减少蓝牙唤醒造成的卡顿。 |
 
 ### 验证范围
+
+**2.18.2 预览**　在同一台安卓手机与 Mac 上跑了两轮测试。从手机模拟触控到 Mac 收到手柄输入，520 次按下的最大延迟从 269.2 毫秒降至 54.5 毫秒。40 次摇杆起步中，超过 100 毫秒的次数从 20 次降至 0 次。实际表现会随设备和无线环境变化。
 
 **2.18.1 预览**　暂停界面回调，连续提交 30 条交替按下和松开。模拟接收端在界面恢复前收到原版 30 条、2.18.0 版 1 条、2.18.1 版 30 条。恢复后分别收到共 30、25、30 条。两套构建各通过 570 项单元测试，Android 13 真机通过 17 项设备测试。未测无线丢包率和游戏延迟。
 

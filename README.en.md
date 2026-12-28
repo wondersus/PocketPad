@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.18.1 belong to this fork.
+A fork of [Dathaze20/PocketPad](https://github.com/Dathaze20/PocketPad), maintained by wondersus. Versions 2.11.0 through 2.18.2 belong to this fork.
 
 Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compatible computer or TV, then use the touchscreen to play. Hosts that support standard Bluetooth gamepads need no companion app.
 
@@ -10,9 +10,11 @@ Turn your Android phone into a Bluetooth gamepad. Pair it directly with a compat
 
 ![PocketPad in landscape with two analog sticks, shoulder controls and a directional pad on a solid background](docs/screenshots/rotate-pad.png)
 
-## 2.18.1 preview
+## 2.18.2 preview
 
-[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.1/PocketPad-2.18.1.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.18.1/PocketPad-USB-2.18.1-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.18.1)
+[Android APK](https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-2.18.2.apk) · [Windows x64 receiver](https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-USB-2.18.2-Windows-x64.zip) · [Release notes](https://github.com/wondersus/PocketPad/releases/tag/v2.18.2)
+
+**Faster response after pauses.** While the gamepad has focus, PocketPad refreshes the last accepted controller state during short gaps. Refreshes stop in settings and in the background. Idle power use may increase while the pad is visible.
 
 **Fewer stalls during fast input.** A dedicated Bluetooth worker now handles the next report and any retries without waiting for a UI callback after each send. Keyboard releases also get a turn during continuous stick movement. Report IDs, pairing identity and mappings are unchanged.
 
@@ -49,7 +51,7 @@ The default is full pressure on tap. Upgrading keeps the existing switch. The to
 
 <img src="docs/screenshots/portrait-trigger.png" width="202" alt="Portrait mode in Pure Black, with RT pulled halfway">
 
-[Scan to install the Android APK](docs/qr/v2.18.1/PocketPad-2.18.1.apk-QR.png) · [All four QR codes](docs/qr/v2.18.1)
+[Scan to install the Android APK](docs/qr/v2.18.2/PocketPad-2.18.2.apk-QR.png) · [All four QR codes](docs/qr/v2.18.2)
 
 Select **Style → Pure Black** for a true black background and grayscale controls. Your previous background stays available when you switch back.
 
@@ -91,6 +93,8 @@ PocketPad presents a standard Bluetooth HID gamepad. The Xbox-style layout chang
 Background mode can keep the Bluetooth link active while the screen is off. Android battery restrictions can interrupt it, and a locked touchscreen cannot receive game input. You can keep the display awake during play.
 
 ## What we tested
+
+- In two runs on one Android phone and Mac, peak latency across 520 presses fell from 269.2 ms in 2.18.1 to 54.5 ms in 2.18.2. Stick starts above 100 ms fell from 20 to 0 out of 40. Timing runs from software touch injection to report reception on the Mac. Results vary by device and radio conditions.
 
 - In 2.18.1, **570 unit tests** passed in each build and **17 device tests** passed on Android 13. A simulated receiver accepted all 30 button transitions while UI callbacks were paused. In the same test 2.18.0 sent one before callbacks resumed and delivered 25 in total. Wireless packet loss and end-to-end latency were not measured.
 

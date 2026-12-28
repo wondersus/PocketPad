@@ -1,6 +1,7 @@
 package com.dathaze.pocketpad.hid
 
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** One bounded sender per connection. Only queue operations take the lock, never Bluetooth I/O. */
@@ -19,6 +20,29 @@ internal class HidSender(
     private var running = false
     private var closed = false
     private var preferKeyboard = false
+    private var refresh: ScheduledFuture<*>? = null
+    private var lastSentNs = 0L
+
+    fun setKeepAlive(enabled: Boolean) {
+        synchronized(lock) {
+            if (closed || enabled == (refresh != null)) return
+            refresh?.cancel(false)
+            refresh = if (enabled) worker.scheduleWithFixedDelay(
+                ::refreshIfIdle, REFRESH_MS, REFRESH_MS, TimeUnit.MILLISECONDS
+            ) else null
+        }
+    }
+
+    // Short gaps can put a classic Bluetooth host into sniff subrating. Use the same
+    // worker as input, without queuing a repeat or spending a real input's retry budget.
+    private fun refreshIfIdle() {
+        if (System.nanoTime() - lastSentNs < QUIET_NS) return
+        val snapshot = synchronized(lock) {
+            if (closed || refresh == null || running || !policy.mayDrainNow()) return
+            queue.idleReport() ?: return
+        }
+        send(HidConstants.REPORT_ID, snapshot)
+    }
 
     fun offerGamepad(report: ByteArray) = enqueue { queue.offer(report) }
     fun offerKey(key: Byte) = enqueue { keyQueue.offer(key) }
@@ -67,6 +91,20 @@ internal class HidSender(
         return false
     }
 
+    private fun send(id: Int, data: ByteArray): Boolean {
+        try {
+            val accepted = transmit(id, data)
+            if (accepted) lastSentNs = System.nanoTime()
+            return accepted
+        } catch (e: RuntimeException) {
+            if (!synchronized(lock) { closed }) {
+                close()
+                failure(e)
+            }
+            return false
+        }
+    }
+
     private fun drain() {
         while (true) {
             val item = synchronized(lock) {
@@ -76,14 +114,7 @@ internal class HidSender(
                     return
                 }
             }
-            val sent = try {
-                transmit(item.id, item.data)
-            } catch (e: RuntimeException) {
-                if (synchronized(lock) { closed }) return
-                close()
-                failure(e)
-                return
-            }
+            val sent = send(item.id, item.data)
             synchronized(lock) {
                 if (closed) return
                 if (complete(item, sent)) {
@@ -108,11 +139,19 @@ internal class HidSender(
         synchronized(lock) {
             if (closed) return
             closed = true
+            refresh?.cancel(false)
+            refresh = null
             queue.reset()
             keyQueue.reset()
             keyboardQueue.reset()
             policy.reset()
         }
         worker.shutdownNow()
+    }
+
+    private companion object {
+        // With a 100 ms idle timeout, leave 25 ms for scheduling and radio jitter.
+        const val REFRESH_MS = 50L
+        val QUIET_NS = TimeUnit.MILLISECONDS.toNanos(25)
     }
 }

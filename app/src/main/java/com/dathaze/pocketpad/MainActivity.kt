@@ -294,6 +294,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onStop() {
+        hidManager.setKeepAlive(false)
         releaseInputs()
         stopUsb()
         if (!isChangingConfigurations) {
@@ -341,6 +342,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (::hidManager.isInitialized) hidManager.setKeepAlive(hasFocus && !usbMode)
         if (hasFocus) enterImmersiveMode()
     }
 
@@ -751,7 +753,7 @@ class MainActivity : AppCompatActivity(),
     private fun showAbout() {
         PadDialogs.builder(this)
             .setTitle(R.string.action_check_updates)
-            .setMessage(R.string.version_details)
+            .setMessage(getString(R.string.version_details, BuildConfig.VERSION_NAME))
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
@@ -1625,6 +1627,7 @@ class MainActivity : AppCompatActivity(),
     @SuppressLint("MissingPermission")
     override fun onHidConnected(device: BluetoothDevice?) {
         if (usbMode) return
+        hidManager.setKeepAlive(hasWindowFocus())
         val name = try {
             device?.name ?: device?.address ?: getString(R.string.pad_device)
         } catch (_: SecurityException) {

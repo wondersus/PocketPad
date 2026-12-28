@@ -14,6 +14,48 @@ class HidSenderTest {
     private fun pad(button: Int, axis: Int = 128) =
         GamepadState().apply { buttons = button; lx = axis }.toReport()
 
+    @Test fun idleRefreshFollowsTheAcceptedStateAndStopsWithoutFocus() {
+        val output = LinkedBlockingQueue<List<Byte>>()
+        val held = pad(1, 212).apply { this[8] = 123 }
+        val neutral = pad(0)
+        HidSender({ id, bytes ->
+            assertEquals(HidConstants.REPORT_ID, id)
+            output.add(bytes.toList())
+        }, { throw it }).use { link ->
+            link.setKeepAlive(true)
+            link.setKeepAlive(true)
+            assertEquals(null, output.poll(130, TimeUnit.MILLISECONDS))
+            link.offerGamepad(held.copyOf())
+            repeat(2) { assertEquals(held.toList(), output.poll(2, TimeUnit.SECONDS)) }
+            link.offerGamepad(neutral)
+            repeat(2) { assertEquals(neutral.toList(), output.poll(2, TimeUnit.SECONDS)) }
+            link.setKeepAlive(false)
+            assertEquals(null, output.poll(160, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test fun refusedIdleRefreshNeverReplaysAPressAheadOfItsRelease() {
+        val blocked = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val output = LinkedBlockingQueue<Int>()
+        val calls = AtomicInteger()
+        HidSender({ _, bytes ->
+            output.add(bytes[0].toInt())
+            if (calls.incrementAndGet() == 2) {
+                blocked.countDown()
+                resume.done()
+                false
+            } else true
+        }, { throw it }).use { link ->
+            link.offerGamepad(pad(1))
+            link.setKeepAlive(true)
+            blocked.done()
+            link.offerGamepad(pad(0))
+            resume.countDown()
+            for (level in listOf(1, 1, 0, 0)) assertEquals(level, output.poll(2, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun busyUiAndBlockedFirstSendPreserveThirtyButtonEdges() {
         val submitted = CountDownLatch(1)
         val received = LinkedBlockingQueue<List<Byte>>()

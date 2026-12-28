@@ -599,6 +599,10 @@ class HidGamepadManager(private val context: Context, private val listener: List
         delivery?.send(state)
     }
 
+    fun setKeepAlive(enabled: Boolean) {
+        delivery?.sender?.setKeepAlive(enabled)
+    }
+
     fun sendKey(key: Byte) {
         if (hostType.supportsKeyboard) delivery?.sendKey(key)
     }
@@ -617,7 +621,7 @@ class HidGamepadManager(private val context: Context, private val listener: List
     ) {
         val gamepad = HidConstants.neutralGamepadReport()
         val keyboard = HidConstants.neutralKeyboardReport()
-        private val sender = HidSender(
+        val sender = HidSender(
             transmit = { id, report -> proxy.sendReport(device, id, report) },
             failure = { error ->
                 mainHandler.post {
