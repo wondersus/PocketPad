@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#faf9ff">
+  <title>PocketPad · 把手机变成蓝牙手柄</title>
+  <meta name="description" content="免费下载 PocketPad 安卓蓝牙手柄。用手机操控电脑或电视上的游戏，支持双摇杆、线性扳机和自定义布局。">
+  <link rel="icon" type="image/svg+xml" href="assets/pad.svg">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/google-sans-flex.woff2" crossorigin>
+  <script>
+    (() => {
+      const root = document.documentElement
+      let lang, mode
+      try { lang = localStorage.getItem('pad-lang'); mode = localStorage.getItem('pad-theme') } catch {}
+      const selected = new URLSearchParams(location.search).get('lang')
+      const locale = ['zh','en'].includes(selected) ? selected : (lang || navigator.language)
+      root.lang = locale?.startsWith('en') ? 'en' : 'zh-CN'
+      root.dataset.mode = ['light','dark'].includes(mode) ? mode : 'auto'
+      root.dataset.theme = root.dataset.mode === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : mode
+      if (root.lang !== 'en') {
+        const font = document.createElement('link')
+        Object.assign(font,{rel:'preload', as:'font', type:'font/woff2', href:'assets/fonts/noto-sc.woff2', crossOrigin:'anonymous'})
+        document.head.append(font)
+      }
+    })()
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+  <script src="gamepad.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3q0 2 2 2h12q2 0 2-2v-3"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm10 0h3v3h-3zm7-2h1v3m-1 4h1m-8 1h3m-4-9h-1"/></symbol>
+    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M2 5h12M8 2v3m4 0C11 11 7 15 3 17m2-9q1 4 6 7m1 6 5-12 5 12m-8-4h6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.8"/><path d="M12 1.5v2M12 20.5v2m10.5-10.5h-2M3.5 12h-2m3-7.5L6 6m12 12 1.5 1.5m0-15L18 6M6 18l-1.5 1.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 14.4A9 9 0 0 1 9.6 3.2a9 9 0 1 0 11.2 11.2Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3a9 9 0 0 0 0 18Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .7C5.6.7.5 5.8.5 12.2c0 5 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.2c-3.2.7-3.9-1.3-3.9-1.3-.5-1.3-1.3-1.7-1.3-1.7-1-.7 0-.7 0-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.7 2.7 1.2 3.4.9.1-.7.4-1.2.7-1.5-2.5-.3-5.2-1.3-5.2-5.7 0-1.3.4-2.3 1.2-3.1-.2-.3-.6-1.5.1-3.1 0 0 .9-.3 3.2 1.2a11.4 11.4 0 0 1 5.8 0c2.2-1.5 3.1-1.2 3.1-1.2.7 1.6.3 2.8.2 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.5.4.8 1 .8 2.1v3.2c0 .3.2.7.8.6 4.6-1.5 7.8-5.9 7.8-10.9C23.5 5.8 18.4.7 12 .7Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12h15m-6.5-6.5 6.5 6.5-6.5 6.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-android" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 18.5Q1.5 8 12 8t11 10.5Zm5-4.6a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0m9.5 0a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0"/><path stroke-width="1.3" d="m5 5 3 5m11-5-3 5"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13.5.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9q0 2 2 2"/></symbol>
+    <symbol id="spark" viewBox="0 0 100 100"><path fill="currentColor" stroke="none" d="M45 6Q50-5 55 6C62 32 68 38 94 45Q105 50 94 55C68 62 62 68 55 94Q50 105 45 94C38 68 32 62 6 55Q-5 50 6 45C32 38 38 32 45 6Z"/></symbol>
+  </svg>
+  <a class="skip" href="#main" data-en="Skip to content">跳至正文</a>
+  <header>
+    <div class="bar shell">
+      <a href="#overview" class="wordmark" aria-label="PocketPad"><img src="assets/pad.svg" alt="" width="48" height="34">PocketPad</a>
+      <nav id="nav" aria-label="页面导航" data-label="Navigation">
+        <a href="#overview" aria-current="location" data-en="Overview">概览</a>
+        <a href="#features" data-en="Features">功能</a>
+        <a href="#setup" data-en="Get started">快速上手</a>
+        <a href="#faq" data-en="FAQ">常见问题</a>
+        <a class="mobile-git" href="https://github.com/wondersus/PocketPad">GitHub <svg><use href="#i-github"/></svg></a>
+      </nav>
+      <div class="utilities">
+        <button id="lang" aria-label="切换至英语" data-label="Switch to Chinese"><svg><use href="#i-lang"/></svg><span data-en="中文">EN</span></button>
+        <div class="theme-area">
+          <button id="theme" aria-label="外观主题" data-label="Appearance" aria-controls="modes" aria-expanded="false"><svg><use href="#i-auto"/></svg></button>
+          <div id="modes" class="popover" hidden role="group" aria-label="选择外观" data-label="Choose appearance">
+            <button data-mode="auto"><svg><use href="#i-auto"/></svg><span data-en="System">跟随系统</span><svg><use href="#i-check"/></svg></button>
+            <button data-mode="light"><svg><use href="#i-sun"/></svg><span data-en="Light">浅色</span><svg><use href="#i-check"/></svg></button>
+            <button data-mode="dark"><svg><use href="#i-moon"/></svg><span data-en="Dark">深色</span><svg><use href="#i-check"/></svg></button>
+          </div>
+        </div>
+        <a class="github" aria-label="GitHub" href="https://github.com/wondersus/PocketPad"><svg><use href="#i-github"/></svg></a>
+        <button class="menu" aria-label="导航菜单" data-label="Menu" aria-expanded="false" aria-controls="nav"><svg><use href="#i-menu"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="shell">
+    <section id="overview" class="hero" aria-labelledby="title">
+      <div class="intro">
+        <a class="version" href="https://github.com/wondersus/PocketPad/releases/tag/v2.18.2">
+          <span class="dot"></span>v2.18.2 <span data-en="Preview">预览版</span><svg><use href="#i-chevron"/></svg>
+        </a>
+        <h1 id="title"><span data-en="Your phone,">把手机变成</span><br><strong data-en="a gamepad.">蓝牙手柄</strong><svg class="sparkle" viewBox="0 0 70 72" aria-hidden="true"><use href="#spark" x="0" y="20" width="48" height="48"/><use href="#spark" x="40" y="0" width="26" height="26"/></svg></h1>
+        <p class="lead"><span data-en="Play on your computer or TV. ">用安卓手机玩电脑或电视上的游戏。</span><span data-en="Pair your Android phone over Bluetooth. No extra software needed.">蓝牙直连，无需安装接收软件。</span></p>
+      </div>
+      <div class="downloads">
+        <div class="actions">
+          <a class="primary" id="apk" href="https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-2.18.2.apk"><svg><use href="#i-download"/></svg><span data-en="Download APK">下载 APK</span></a>
+          <button class="secondary" id="show-qr" aria-label="扫码下载" data-label="Scan to download" aria-haspopup="dialog" aria-controls="qr"><svg><use href="#i-qr"/></svg><span data-en="Scan QR">扫码下载</span></button>
+        </div>
+        <div class="meta"><svg><use href="#i-android"/></svg>Android 9+ <b>·</b> 1.4 MB <b>·</b> <span data-en="Free &amp; open source">免费开源</span></div>
+      </div>
+      <div class="showcase">
+        <div class="scene">
+          <svg viewBox="0 0 720 535" class="doodles" aria-hidden="true">
+            <path class="bloom" fill="currentColor" d="M352 22C398-10 453 6 470 46C528 26 564 57 562 106C625 102 651 156 628 199C681 219 685 283 639 309C673 361 628 409 580 403C584 462 526 492 478 466C455 515 400 535 356 496C313 537 246 517 235 470C176 494 129 450 137 405C73 412 49 353 79 309C21 281 35 209 84 196C57 146 102 97 154 105C150 52 207 20 251 46C271-2 331-3 352 22Z"/>
+            <g class="motion-lines" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round">
+              <path d="M60 133q-13-4-29-3m46-26L59 83m54 5 1-30"/>
+            </g>
+            <use href="#spark" x="622" y="408" width="46" height="46" class="star-a"/>
+            <use href="#spark" x="668" y="391" width="25" height="25" class="star-b"/>
+            <path d="M473 494c29-50 37 33 66-17s37 33 66-17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="12" class="squiggle"/>
+          </svg>
+          <div class="device">
+            <div class="rail"></div>
+            <div class="bezel">
+              <div id="controller" class="screen" role="group" aria-label="手柄互动预览" data-label="Interactive gamepad preview">
+                <div class="lens"></div>
+                <div class="connected"><svg viewBox="0 0 24 24"><path d="m5 6 13 12-6 5V1l6 5L5 18"/></svg><span data-en="PocketPad · Demo">PocketPad · 试玩</span></div>
+                <button class="pad-button cap trigger left" data-key="LT">LT<i></i></button>
+                <button class="pad-button cap bumper left" data-key="LB">LB</button>
+                <button class="pad-button cap trigger right" data-key="RT">RT<i></i></button>
+                <button class="pad-button cap bumper right" data-key="RB">RB</button>
+                <button class="pad-button stick left" aria-label="左摇杆" data-label="Left stick"><i><b></b></i></button>
+                <button class="pad-button stick right" aria-label="右摇杆" data-label="Right stick"><i><b></b></i></button>
+                <div class="dpad" role="group" aria-label="方向键" data-label="D-pad">
+                  <button class="pad-button up" aria-label="上" data-label="Up"><svg><use href="#i-chevron"/></svg></button>
+                  <button class="pad-button down" aria-label="下" data-label="Down"><svg><use href="#i-chevron"/></svg></button>
+                  <button class="pad-button left" aria-label="左" data-label="Left"><svg><use href="#i-chevron"/></svg></button>
+                  <button class="pad-button right" aria-label="右" data-label="Right"><svg><use href="#i-chevron"/></svg></button>
+                </div>
+                <button class="pad-button middle select" aria-label="视图" data-label="View"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="11" rx="2"/><path d="M12 5H5v8"/></svg></button>
+                <button class="pad-button middle home" aria-label="主页" data-label="Home"><svg viewBox="0 0 40 40"><path fill="var(--stick)" stroke="none" d="M17 3q3-3 6 0l3 2q7-1 8 6l2 3q5 4 1 9l-2 3q0 7-7 8l-4 2q-4 5-9 0l-4-2q-6 0-6-7l-2-3q-5-5 0-10l2-3q0-6 7-6Z"/><path fill="var(--ink)" stroke="none" d="m12 18 8-7 8 7v10h-6v-6h-4v6h-6Z"/></svg></button>
+                <button class="pad-button middle options" aria-label="菜单" data-label="Menu key"><svg><use href="#i-menu"/></svg></button>
+                <button class="pad-button small left" data-key="LS">LS</button>
+                <button class="pad-button small right" data-key="RS">RS</button>
+                <button class="pad-button face y" data-key="Y">Y</button>
+                <button class="pad-button face x" data-key="X">X</button>
+                <button class="pad-button face b" data-key="B">B</button>
+                <button class="pad-button face a" data-key="A">A</button>
+              </div>
+            </div>
+          </div>
+          <svg class="plus" viewBox="0 0 112 112" aria-hidden="true">
+            <defs><path id="cross" d="M33 14Q33 4 43 4H69Q79 4 79 14V33H98Q108 33 108 43V69Q108 79 98 79H79V98Q79 108 69 108H43Q33 108 33 98V79H14Q4 79 4 69V43Q4 33 14 33H33Z"/></defs>
+            <use href="#cross" fill="#439a87" y="4"/><use href="#cross" fill="#89efd0"/>
+            <path d="m51 22 5-6 5 6m-10 68 5 6 5-6M22 51l-6 5 6 5m68-10 6 5-6 5" fill="none" stroke="#276253" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+          </svg>
+          <svg viewBox="0 0 112 112" class="smile" aria-hidden="true">
+            <path d="M56 2Q65 0 72 14Q92 5 95 26Q113 29 104 48Q120 61 102 72Q107 93 86 93Q80 111 64 103Q50 119 39 101Q20 106 18 87Q-1 80 9 63Q-5 50 10 39Q6 19 27 18Q31 1 48 10Q52 3 56 2Z" fill="#ffdd68"/>
+            <g fill="#402744"><ellipse cx="40" cy="43" rx="4.4" ry="9"/><ellipse cx="68" cy="43" rx="4.4" ry="9"/></g><path d="M32 63q21 31 46 0" stroke="#402744" stroke-width="6" stroke-linecap="round" fill="none"/>
+          </svg>
+        </div>
+        <div class="try"><button id="audio" aria-label="按键音" data-label="Button sounds" aria-pressed="false"><svg><use href="#i-mute"/></svg></button><button id="expand" aria-haspopup="dialog" aria-controls="demo"><svg><use href="#i-expand"/></svg><span data-en="Try full screen">放大试玩</span></button></div>
+      </div>
+    </section>
+    <section id="features" class="features" aria-label="功能" data-label="Features">
+      <a class="tile link-tile" href="#setup">
+        <div class="tile-top"><h2 data-en="Bluetooth pairing">蓝牙直连</h2><span class="corner"><svg><use href="#i-arrow"/></svg></span></div>
+        <p data-en="Pair once. Leave the cables behind.">配对一次，自动重连。</p>
+        <svg viewBox="0 0 384 160" aria-hidden="true" class="tile-art">
+          <g fill="none" stroke="currentColor" stroke-width="2">
+            <ellipse cx="192" cy="120" rx="88" ry="66"/><ellipse cx="192" cy="120" rx="119" ry="89"/><ellipse cx="192" cy="120" rx="152" ry="113"/><ellipse cx="192" cy="120" rx="186" ry="138"/>
+          </g>
+          <circle cx="78" cy="95" r="8" fill="#a491ff"/><circle cx="316" cy="57" r="10" fill="#7557eb"/>
+          <g class="bt-symbol"><rect x="132" y="50" width="120" height="120" rx="42" fill="#7150ed"/><path d="m174 91 38 36-20 16V75l20 16-38 36" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="7" fill="none"/></g>
+        </svg>
+      </a>
+      <button class="tile feel-tile" data-open="feel" aria-haspopup="dialog">
+        <span class="tile-top"><span class="tile-title" data-en="Fine control">细腻操控</span><span class="corner"><svg><use href="#i-arrow"/></svg></span></span>
+        <span class="tile-copy" data-en="Tune the sticks and analog triggers.">双摇杆、线性扳机，按习惯微调。</span>
+        <svg class="tile-art" viewBox="0 0 384 160" aria-hidden="true">
+          <g transform="rotate(-16 192 137)">
+            <ellipse cx="192" cy="169" rx="123" ry="114" fill="#317363"/>
+            <ellipse cx="192" cy="155" rx="123" ry="114" fill="#173e38"/>
+            <ellipse cx="192" cy="155" rx="107" ry="100" stroke="#7ce7c7" fill="none" stroke-width="5" stroke-dasharray="2 19" stroke-linecap="round"/>
+            <ellipse cx="192" cy="148" rx="86" ry="80" fill="#2c665a"/>
+            <g class="knob-art">
+              <ellipse cx="169" cy="117" rx="72" ry="67" fill="#458c78"/>
+              <ellipse cx="169" cy="105" rx="72" ry="67" fill="#80e4c2"/>
+              <ellipse cx="169" cy="105" rx="60" ry="56" fill="none" stroke="#bcfce4" stroke-width="4"/>
+              <path d="M152 89h34m-34 16h34m-34 16h34" stroke="#317363" stroke-width="7" stroke-dasharray="0 17" stroke-linecap="round"/>
+            </g>
+          </g>
+          <path d="M69 81 47 74m46-21-9-21m203 23 18-19" stroke="#348472" fill="none" stroke-linecap="round" stroke-width="6"/>
+        </svg>
+      </button>
+      <button class="tile style-tile" data-open="looks" aria-haspopup="dialog">
+        <span class="tile-top"><span class="tile-title" data-en="Make it yours">随心定制</span><span class="corner"><svg><use href="#i-arrow"/></svg></span></span>
+        <span class="tile-copy" data-en="Six layouts. Seven color themes.">六套布局，七种配色。横竖都好用。</span>
+        <svg class="tile-art" viewBox="0 0 384 160" aria-hidden="true">
+          <g class="fan">
+            <g transform="rotate(-41 186 178)"><rect x="143" y="6" width="86" height="222" rx="43" fill="#ff845f"/><path d="m168 49 36 0m-18-18v36" fill="none" stroke="#782b06" stroke-width="10" stroke-linecap="round"/></g>
+            <g transform="rotate(-9 186 178)"><rect x="143" y="13" width="86" height="222" rx="43" fill="#ffc747"/><circle cx="186" cy="55" r="19" fill="none" stroke="#744c00" stroke-width="9"/></g>
+            <g transform="rotate(26 186 178)"><rect x="143" y="14" width="86" height="220" rx="43" fill="#b6a0ff"/><use href="#spark" x="161" y="33" width="50" height="50" color="#4c359c"/></g>
+            <g transform="rotate(61 186 178)"><rect x="143" y="16" width="86" height="222" rx="43" fill="#64d8b8"/><rect x="170" y="41" width="32" height="32" fill="none" stroke="#0a5845" stroke-width="8" rx="7"/></g>
+          </g>
+        </svg>
+      </button>
+    </section>
+    <section id="setup" class="section setup" aria-labelledby="setup-title">
+      <div class="guide">
+        <h2 id="setup-title" data-en="Ready in three steps">三步开玩</h2>
+        <ol class="steps">
+          <li><button aria-expanded="true" aria-controls="step-1"><b>1</b><span data-en="Install PocketPad">在手机安装 PocketPad</span></button>
+            <div id="step-1"><div><p data-en="Download the APK on your Android phone, then open it to install. Turn on Bluetooth and grant Nearby devices access when prompted.">在安卓手机上下载并打开 APK 安装包。安装后开启蓝牙，按提示允许 PocketPad 访问「附近的设备」。</p></div></div></li>
+          <li><button aria-expanded="false" aria-controls="step-2"><b>2</b><span data-en="Make your phone visible">让电脑发现手机</span></button>
+            <div id="step-2"><div><p data-en="Tap the Bluetooth status at the top of PocketPad. Select Make phone visible, confirm the prompt and keep this screen open.">轻点 PocketPad 顶部的蓝牙状态，在「连接」中选择「让电脑发现手机」。确认系统提示，保持应用在前台。</p></div></div></li>
+          <li><button aria-expanded="false" aria-controls="step-3"><b>3</b><span data-en="Pair and start playing">配对，开始游戏</span></button>
+            <div id="step-3"><div><p data-en="On your computer or TV, add a Bluetooth device and select your phone. Check that the pairing codes match, then confirm on both devices and start a controller-compatible game.">在电脑或电视的蓝牙设置里添加设备，选中手机。核对两边显示的配对码并确认，连接后打开支持手柄的游戏。</p></div></div></li>
+        </ol>
+      </div>
+      <div class="guide-art" data-step="1" aria-hidden="true">
+        <div class="step-art install">
+          <div class="mock-phone"><div class="mock-apk"><img src="assets/pad.svg" alt="" width="92" height="64"><strong>PocketPad</strong><span>v2.18.2</span><span class="mock-install"><svg><use href="#i-download"/></svg> <span data-en="Install">安装</span></span></div></div>
+          <svg class="gold"><use href="#spark"/></svg><svg class="sea"><use href="#spark"/></svg>
+        </div>
+        <div class="step-art visible">
+          <div class="mock-menu"><b><svg viewBox="0 0 24 24"><path d="m5 6 13 12-6 5V1l6 5L5 18"/></svg><span data-en="Link">连接</span></b><span data-en="Make phone visible">让电脑发现手机</span><span data-en="Paired devices">连接已配对设备</span></div>
+        </div>
+        <div class="step-art play">
+          <div class="tv"><img src="assets/pad.svg" alt="" width="104" height="72"><span data-en="Connected">已连接</span></div>
+          <span class="success"><svg><use href="#i-check"/></svg></span>
+        </div>
+      </div>
+    </section>
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" data-en="Questions?">常见问题</h2>
+      <div class="questions">
+        <article><h3><button aria-expanded="false" aria-controls="faq-1"><span data-en="Which devices work with PocketPad?">哪些设备可以用？</span><svg><use href="#i-plus"/></svg></button></h3>
+          <div id="faq-1"><div><p data-en="Use Android 9 or newer on a phone that supports Bluetooth HID device mode. This lets your phone act as an input device. The receiving computer or TV must support standard Bluetooth gamepads. There’s no iPhone version.">手机需要运行 Android 9 或更新版本，并支持蓝牙 HID 设备模式，也就是允许手机充当外接输入设备。电脑或电视需要支持标准蓝牙手柄。暂时没有 iPhone 版。</p></div></div></article>
+        <article><h3><button aria-expanded="false" aria-controls="faq-2"><span data-en="Why is my paired phone not connecting?">已经配对，为什么没连上？</span><svg><use href="#i-plus"/></svg></button></h3>
+          <div id="faq-2"><div><p data-en="In PocketPad, tap Link → Paired devices and select your host. If it still won’t connect, disconnect other hosts, forget the pairing on both devices and pair again.">在 PocketPad 的「连接」中点「连接已配对设备」，选择要操控的设备。如果仍未连接，先断开其他接收设备，再从手机和电脑两边移除配对后重新连接。</p></div></div></article>
+        <article><h3><button aria-expanded="false" aria-controls="faq-3"><span data-en="Will games see an Xbox controller?">游戏会把它识别成 Xbox 手柄吗？</span><svg><use href="#i-plus"/></svg></button></h3>
+          <div id="faq-3"><div><p data-en="PocketPad uses the standard Bluetooth gamepad protocol. Choosing the Xbox layout changes the controls on your screen. Games that require Microsoft’s XInput protocol may not respond.">PocketPad 使用标准蓝牙手柄协议。Xbox 布局可以改变屏幕按键的排列。只接受微软 XInput 协议的游戏可能没有反应。</p></div></div></article>
+        <article><h3><button aria-expanded="false" aria-controls="faq-4"><span data-en="Can I use a USB cable?">支持 USB 有线连接吗？</span><svg><use href="#i-plus"/></svg></button></h3>
+          <div id="faq-4"><div><p data-en="USB mode is experimental and limited to Windows x64. It requires USB debugging, a PC receiver and the discontinued ViGEmBus driver. Read the setup guide before installing. Bluetooth needs none of these.">有线模式目前是 Windows x64 上的实验功能。需要打开 USB 调试、运行接收器，并使用已停止维护的 ViGEmBus 驱动，请先阅读使用说明。蓝牙连接无需这些组件。</p><p class="links"><a href="https://github.com/wondersus/PocketPad/blob/v2.18.2/wired/README.md" data-en="USB guide">有线连接指南</a><a href="https://github.com/wondersus/PocketPad/releases/download/v2.18.2/PocketPad-USB-2.18.2-Windows-x64.zip" data-en="Windows receiver">Windows 接收器</a></p></div></div></article>
+        <article><h3><button aria-expanded="false" aria-controls="faq-5"><span data-en="Is there a stable release?">有稳定版吗？</span><svg><use href="#i-plus"/></svg></button></h3>
+          <div id="faq-5"><div><p data-en="This page downloads the 2.18.2 preview with Bluetooth latency improvements. The older stable build is 2.13.0. Android usually blocks installing an older version over a newer one. Uninstalling will erase local settings.">页面主按钮下载的是修复蓝牙延迟的 2.18.2 预览版。另有 2.13.0 稳定版。安卓通常不支持直接覆盖安装旧版本，卸载会清除本地设置。</p><p class="links"><a href="https://github.com/wondersus/PocketPad/releases/download/v2.13.0/PocketPad-2.13.0.apk" data-en="Download 2.13.0">下载稳定版 2.13.0</a><a href="https://github.com/wondersus/PocketPad/releases" data-en="All releases">所有版本</a></p></div></div></article>
+      </div>
+    </section>
+  </main>
+  <footer><div class="shell">
+    <div><a class="wordmark" href="#overview"><img alt="" src="assets/pad.svg" width="42" height="30">PocketPad</a><p><span data-en="A fork by">维护者</span> <a href="https://github.com/wondersus">wondersus</a> · <span data-en="Based on">基于</span> <a href="https://github.com/Dathaze20/PocketPad">Dathaze20/PocketPad</a></p></div>
+    <div class="footer-links"><a href="https://github.com/wondersus/PocketPad"><svg><use href="#i-github"/></svg>GitHub</a><a href="https://github.com/wondersus/PocketPad/releases/tag/v2.18.2" data-en="Release notes">更新日志</a><a href="https://github.com/wondersus/PocketPad/blob/main/docs/PRIVACY_POLICY.md" data-en="Privacy">隐私说明</a><a href="LICENSE">MIT</a></div>
+  </div></footer>
+  <aside class="dock" hidden><a class="primary"><svg><use href="#i-download"/></svg><span data-en="Download APK">下载 APK</span><small>1.4 MB</small></a></aside>
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="demo-stage">
+      <div class="demo-bar"><h2 id="demo-title" data-en="Try the controls">手柄试玩</h2><span data-en="Local preview only">仅在本页响应</span>
+        <button class="demo-sound" aria-label="试玩音效" data-label="Demo sounds" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
+        <button class="dismiss" aria-label="退出试玩" data-label="Exit preview"><svg><use href="#i-close"/></svg></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="qr" aria-labelledby="qr-title">
+    <button class="dismiss" aria-label="关闭" data-label="Close"><svg><use href="#i-close"/></svg></button>
+    <h2 id="qr-title" data-en="Scan to download">扫码下载</h2>
+    <p data-en="Use your Android camera to scan the code.">用安卓手机相机扫描二维码。</p>
+    <img width="230" height="230" src="assets/apk-qr.png" alt="PocketPad 2.18.2 APK">
+    <p>PocketPad 2.18.2 · 1.4 MB</p>
+    <button class="secondary" id="copy"><svg><use href="#i-copy"/></svg><span data-en="Copy APK link" aria-live="polite">复制下载链接</span></button>
+    <input id="manual-copy" readonly hidden aria-label="APK URL">
+  </dialog>
+  <dialog id="feel" aria-labelledby="feel-title">
+    <button class="dismiss" aria-label="关闭" data-label="Close"><svg><use href="#i-close"/></svg></button>
+    <h2 id="feel-title" data-en="Feel every turn">指尖控制油门</h2>
+    <img class="preview" alt="线性扳机预览" data-alt="Analog trigger preview" src="assets/trigger.png" loading="lazy" width="1140" height="526">
+    <p data-en="Under Pad → Tuning → Triggers, enable Racing mode. Pull LT or RT down for gradual pressure, slide back to ease off and lift to release.">在「手柄 → 手感与连接 → 扳机」里开启赛车模式。按住 LT 或 RT 向下拉，力度会逐渐加大。往回推就能减力，松手立即归零。</p>
+    <p data-en="Tune each stick separately. Adjust the center dead zone to ignore small movements, then set the sensitivity to your liking.">左右摇杆可分别调整。增大中心死区，可以忽略拇指轻微晃动。再按习惯调整灵敏度。</p>
+  </dialog>
+  <dialog id="looks" aria-labelledby="looks-title">
+    <button class="dismiss" aria-label="关闭" data-label="Close"><svg><use href="#i-close"/></svg></button>
+    <h2 id="looks-title" data-en="Pick your colors">挑个喜欢的配色</h2>
+    <p data-en="Choose a color below to preview it on the gamepad.">点选配色，在首页的手柄上预览。</p>
+    <div class="tones"></div>
+    <p data-en="In the app, go to Style to change colors. Under Pad, pick a layout or move and resize individual buttons.">在 App 的「外观」中切换主题。进入「手柄」选择布局，也可以单独移动按键、调整大小。</p>
+    <button class="primary" id="preview" data-en="Show preview">查看预览</button>
+  </dialog>
+</body>
+</html>
